@@ -124,7 +124,7 @@ function requireAuth(req, res, next) {
 }
 
 // Whole site is members-only: everything except the login/register pages needs a session.
-const PUBLIC_PATHS = new Set(['/login', '/register']);
+const PUBLIC_PATHS = new Set(['/login', '/login/2fa', '/register']);
 function requireLoginForSite(req, res, next) {
   if (PUBLIC_PATHS.has(req.path)) return next();
   if (req.path === '/') return res.redirect(req.user ? '/pets' : '/login');

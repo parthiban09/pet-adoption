@@ -1,0 +1,15 @@
+<%- include('../partials/auth-layout-top') %>
+  <div class="icon-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3Zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6Z"/></svg></div>
+  <h1>Two-step verification</h1>
+  <p class="muted">Enter the 6-digit code from your authenticator app.</p>
+  <% if (error) { %><div class="flash error" role="alert"><%= error %></div><% } %>
+  <form method="post" action="/login/2fa" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf() %>">
+    <label>Verification code
+      <input name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="20" required autofocus placeholder="123 456">
+      <small>Lost your phone? Enter one of your recovery codes instead (e.g. abcde-23456).</small>
+    </label>
+    <button class="btn block">Verify and sign in</button>
+  </form>
+  <p class="muted center"><a href="/login">Use a different account</a></p>
+<%- include('../partials/auth-layout-bottom') %>

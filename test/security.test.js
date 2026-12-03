@@ -279,3 +279,94 @@ test('admin can create a pet with the full profile form and a real image', async
   assert.equal(pet.vaccinated, 1);
   assert.match(pet.photo, /^[a-f0-9]{32}\.png$/);
 });
+
+/* ---------- Account security ---------- */
+const mfa = require('../src/mfa');
+
+test('changing password requires the current one and signs out other devices', async () => {
+  const laptop = new Client();
+  await laptop.register('Hana', 'hana@test.test');
+  const phone = new Client();
+  await phone.login('hana@test.test', 'correct horse battery');
+  assert.equal((await phone.get('/account')).status, 200);
+
+  const wrong = await laptop.post('/account/password', {
+    current_password: 'not my password', password: 'brand new passphrase', confirm: 'brand new passphrase',
+  }, '/account');
+  assert.equal(wrong.status, 400);
+  assert.match(wrong.text_, /current password is incorrect/);
+
+  const ok = await laptop.post('/account/password', {
+    current_password: 'correct horse battery', password: 'brand new passphrase', confirm: 'brand new passphrase',
+  }, '/account');
+  assert.equal(ok.status, 302);
+  assert.equal((await laptop.get('/account')).status, 200, 'this device stays signed in');
+  assert.equal((await phone.get('/account')).status, 302, 'other device is signed out');
+  assert.equal((await new Client().login('hana@test.test', 'correct horse battery')).status, 401);
+  assert.equal((await new Client().login('hana@test.test', 'brand new passphrase')).status, 302);
+});
+
+async function enable2fa(client) {
+  const setup = await client.get('/account/2fa/setup');
+  assert.equal(setup.status, 200);
+  assert.match(setup.text_, /<svg/);
+  const secret = setup.text_.match(/<code class="secret">([A-Z2-7 ]+)<\/code>/)[1].replace(/ /g, '');
+  const res = await client.post('/account/2fa/enable', { code: mfa.hotp(secret, mfa.currentStep()) }, '/account/2fa/setup');
+  assert.equal(res.status, 200);
+  const codes = [...res.text_.matchAll(/<code>([a-z0-9]{5}-[a-z0-9]{5})<\/code>/g)].map((m) => m[1]);
+  assert.equal(codes.length, 10);
+  return { secret, codes };
+}
+
+test('two-step verification: secret encrypted at rest, code required, no replay, recovery codes single-use', async () => {
+  const c = new Client();
+  await c.register('Ivan', 'ivan@test.test');
+  const { secret, codes } = await enable2fa(c);
+
+  const row = db.prepare("SELECT totp_secret, recovery_codes FROM users WHERE email = 'ivan@test.test'").get();
+  assert.ok(!row.totp_secret.includes(secret), 'secret must not be stored in plain text');
+  assert.ok(!row.recovery_codes.includes(codes[0]), 'recovery codes stored only as hashes');
+
+  // Password alone is not enough.
+  const d = new Client();
+  const step1 = await d.login('ivan@test.test', 'correct horse battery');
+  assert.equal(step1.headers.get('location'), '/login/2fa');
+  assert.equal((await d.get('/pets')).status, 302, 'no access before the second factor');
+
+  assert.equal((await d.post('/login/2fa', { code: '000000' }, '/login/2fa')).status, 401);
+
+  // The code used during setup cannot be replayed; a fresh step works.
+  const used = mfa.hotp(secret, mfa.currentStep());
+  const replay = await d.post('/login/2fa', { code: used }, '/login/2fa');
+  assert.equal(replay.status, 401);
+  const next = await d.post('/login/2fa', { code: mfa.hotp(secret, mfa.currentStep() + 1) }, '/login/2fa');
+  assert.equal(next.status, 302);
+  assert.equal((await d.get('/pets')).status, 200);
+
+  // Recovery code works once only.
+  const e = new Client();
+  await e.login('ivan@test.test', 'correct horse battery');
+  assert.equal((await e.post('/login/2fa', { code: codes[0].toUpperCase() }, '/login/2fa')).status, 302);
+  const f = new Client();
+  await f.login('ivan@test.test', 'correct horse battery');
+  assert.equal((await f.post('/login/2fa', { code: codes[0] }, '/login/2fa')).status, 401);
+});
+
+test('2FA step locks out after 5 wrong codes and cannot be skipped by visiting /login/2fa directly', async () => {
+  const c = new Client();
+  await c.register('Jade', 'jade@test.test');
+  await enable2fa(c);
+  assert.equal((await new Client().get('/login/2fa')).headers.get('location'), '/login');
+
+  const d = new Client();
+  await d.login('jade@test.test', 'correct horse battery');
+  for (let i = 0; i < 4; i++) assert.equal((await d.post('/login/2fa', { code: '111111' }, '/login/2fa')).status, 401);
+  const last = await d.post('/login/2fa', { code: '111111' }, '/login/2fa');
+  assert.equal(last.headers.get('location'), '/login');
+  assert.equal((await d.get('/login/2fa')).headers.get('location'), '/login');
+});
+
+test('static asset URLs are content-hashed so browsers never use a stale stylesheet', async () => {
+  const res = await new Client().get('/login');
+  assert.match(res.text_, /href="\/static\/style\.css\?v=[0-9a-f]{10}"/);
+});

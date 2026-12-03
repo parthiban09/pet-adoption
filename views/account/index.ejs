@@ -1,0 +1,102 @@
+<%- include('../partials/header') %>
+<section class="page-head"><div><h1>Account &amp; security</h1><p class="muted">Manage your profile, password and sign-in protection.</p></div></section>
+
+<div class="account-grid">
+  <div>
+    <section class="card">
+      <h2>Profile</h2>
+      <% if (errors.profile) { %><%- include('../partials/errors', { errors: errors.profile }) %><% } %>
+      <form method="post" action="/account/profile" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrf() %>">
+        <div class="two-col">
+          <label>Full name <input name="name" value="<%= account.name %>" maxlength="80" required autocomplete="name"></label>
+          <label>Email <input value="<%= account.email %>" disabled><small>Contact us to change your email.</small></label>
+        </div>
+        <div class="row-between">
+          <span class="muted small">Member since <%= fmt.date(account.created_at) %> · <%= account.role === 'admin' ? 'Administrator' : 'Adopter' %></span>
+          <button class="btn ghost small">Save profile</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Password</h2>
+      <p class="muted small"><%= account.password_changed_at ? 'Last changed ' + fmt.date(account.password_changed_at) : 'Never changed since the account was created' %>. Changing it signs you out everywhere else.</p>
+      <% if (errors.password) { %><%- include('../partials/errors', { errors: errors.password }) %><% } %>
+      <form method="post" action="/account/password" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrf() %>">
+        <label>Current password <input type="password" name="current_password" maxlength="128" required autocomplete="current-password"></label>
+        <div class="two-col">
+          <label>New password <input type="password" name="password" minlength="12" maxlength="72" required autocomplete="new-password"></label>
+          <label>Confirm new password <input type="password" name="confirm" minlength="12" maxlength="72" required autocomplete="new-password"></label>
+        </div>
+        <button class="btn">Change password</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="row-between">
+        <h2>Two-step verification</h2>
+        <span class="badge <%= account.totp_enabled ? 'approved' : 'pending' %>"><%= account.totp_enabled ? 'On' : 'Off' %></span>
+      </div>
+      <% if (errors.mfa) { %><%- include('../partials/errors', { errors: errors.mfa }) %><% } %>
+      <% if (!account.totp_enabled) { %>
+        <p class="muted">Add a second step at sign-in using an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy). Even if someone learns your password, they can’t sign in without your phone.</p>
+        <a class="btn" href="/account/2fa/setup">Turn on two-step verification</a>
+      <% } else { %>
+        <p class="muted">Your account asks for a code from your authenticator app at every sign-in. You have <strong><%= recoveryLeft %></strong> unused recovery code<%= recoveryLeft === 1 ? '' : 's' %>.</p>
+        <div class="split-forms">
+          <form method="post" action="/account/2fa/recovery" class="form">
+            <input type="hidden" name="_csrf" value="<%= csrf() %>">
+            <h3>New recovery codes</h3>
+            <label>Current password <input type="password" name="current_password" maxlength="128" required autocomplete="current-password"></label>
+            <button class="btn ghost">Generate new codes</button>
+          </form>
+          <form method="post" action="/account/2fa/disable" class="form" data-confirm="Turn off two-step verification? Your account will be less secure.">
+            <input type="hidden" name="_csrf" value="<%= csrf() %>">
+            <h3>Turn off</h3>
+            <label>Current password <input type="password" name="current_password" maxlength="128" required autocomplete="current-password"></label>
+            <label>Authenticator or recovery code <input name="code" maxlength="20" required autocomplete="one-time-code"></label>
+            <button class="btn danger-ghost">Turn off two-step verification</button>
+          </form>
+        </div>
+      <% } %>
+    </section>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2>Security checkup</h2>
+      <ul class="checkup">
+        <li class="yes"><span aria-hidden="true">✓</span><div><strong>Strong password</strong><small>12+ characters, checked against common passwords</small></div></li>
+        <li class="<%= account.totp_enabled ? 'yes' : 'warn' %>"><span aria-hidden="true"><%= account.totp_enabled ? '✓' : '!' %></span><div><strong>Two-step verification</strong><small><%= account.totp_enabled ? 'On' : 'Recommended — turn it on above' %></small></div></li>
+        <li class="yes"><span aria-hidden="true">✓</span><div><strong>Brute-force protection</strong><small>Locks after 5 wrong passwords</small></div></li>
+        <li class="yes"><span aria-hidden="true">✓</span><div><strong>Auto sign-out</strong><small>After 2 h idle, 12 h maximum</small></div></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Active sessions</h2>
+      <p class="muted small">This device<%= otherSessions ? ' and ' + otherSessions + ' other session' + (otherSessions === 1 ? '' : 's') : ' only' %>.</p>
+      <form method="post" action="/account/sessions/revoke" data-confirm="Sign out of all other devices?">
+        <input type="hidden" name="_csrf" value="<%= csrf() %>">
+        <button class="btn ghost small" <%= otherSessions ? '' : 'disabled' %>>Sign out other devices</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Recent activity</h2>
+      <% if (!activity.length) { %><p class="muted small">No activity yet.</p><% } %>
+      <ul class="activity">
+        <% activity.forEach(function (a) { %>
+          <li class="<%= a.risky ? 'risky' : '' %>">
+            <span><%= a.label %></span>
+            <small class="muted"><%= new Date(a.created_at).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) %> · <%= a.ip %></small>
+          </li>
+        <% }) %>
+      </ul>
+      <p class="muted small">Don’t recognise something? Change your password and sign out other devices.</p>
+    </section>
+  </aside>
+</div>
+<%- include('../partials/footer') %>

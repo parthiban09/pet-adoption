@@ -91,6 +91,18 @@ for (const [name, def] of Object.entries(PET_COLUMNS)) {
   if (!existing.has(name)) db.exec(`ALTER TABLE pets ADD COLUMN ${name} ${def}`);
 }
 
+const USER_COLUMNS = {
+  totp_secret: 'TEXT', // AES-256-GCM encrypted, see mfa.js
+  totp_enabled: 'INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0,1))',
+  totp_last_step: 'INTEGER NOT NULL DEFAULT -1',
+  recovery_codes: "TEXT NOT NULL DEFAULT '[]'", // JSON array of SHA-256 hashes
+  password_changed_at: 'INTEGER',
+};
+const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+for (const [name, def] of Object.entries(USER_COLUMNS)) {
+  if (!userCols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${def}`);
+}
+
 function transaction(fn) {
   db.exec('BEGIN IMMEDIATE');
   try {

@@ -1,0 +1,31 @@
+<%- include('../partials/header') %>
+<a class="back" href="/account">← Account</a>
+<section class="card setup">
+  <h1>Set up two-step verification</h1>
+  <ol class="steps">
+    <li>
+      <h3>Install an authenticator app</h3>
+      <p class="muted">Google Authenticator, Microsoft Authenticator, 1Password or Authy all work.</p>
+    </li>
+    <li>
+      <h3>Scan this QR code</h3>
+      <div class="qr-row">
+        <div class="qr"><%- qrSvg %></div>
+        <div>
+          <p class="muted small">Can’t scan? Enter this key manually (time-based, 6 digits):</p>
+          <code class="secret"><%= secret %></code>
+        </div>
+      </div>
+    </li>
+    <li>
+      <h3>Enter the 6-digit code from the app</h3>
+      <% if (error) { %><div class="flash error" role="alert"><%= error %></div><% } %>
+      <form method="post" action="/account/2fa/enable" class="form inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrf() %>">
+        <input name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required placeholder="123 456" aria-label="6-digit code">
+        <button class="btn">Verify and turn on</button>
+      </form>
+    </li>
+  </ol>
+</section>
+<%- include('../partials/footer') %>

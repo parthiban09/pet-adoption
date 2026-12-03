@@ -1,0 +1,9 @@
+<%- include('../partials/header') %>
+<section class="card narrow-md">
+  <% if (fresh) { %><div class="flash success">Two-step verification is on.</div><% } %>
+  <h1><%= title %></h1>
+  <p>If you lose your phone, each of these codes lets you sign in <strong>once</strong>. Store them somewhere safe, such as a password manager. <strong>They won’t be shown again.</strong><% if (!fresh) { %> Your previous codes no longer work.<% } %></p>
+  <ul class="codes"><% codes.forEach(function (c) { %><li><code><%= c %></code></li><% }) %></ul>
+  <a class="btn" href="/account">I’ve saved my codes</a>
+</section>
+<%- include('../partials/footer') %>

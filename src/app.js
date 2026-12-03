@@ -18,6 +18,7 @@ function createApp() {
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
   app.locals.fmt = require('./format');
+  app.locals.asset = require('./assets').asset;
 
   // Security headers: strict CSP (no inline scripts/styles), clickjacking, MIME sniffing, HSTS, etc.
   app.use(
@@ -57,7 +58,8 @@ function createApp() {
     })
   );
 
-  app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h', index: false }));
+  // Asset URLs carry a content hash (see assets.js), so they can be cached long-term safely.
+  app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '30d', immutable: true, index: false }));
 
   app.use(express.urlencoded({ extended: false, limit: '20kb', parameterLimit: 50 }));
 
@@ -108,6 +110,7 @@ function createApp() {
   app.use(require('./routes/auth'));
   app.use(require('./routes/pets'));
   app.use('/applications', require('./routes/applications'));
+  app.use('/account', require('./routes/account'));
   app.use('/admin', require('./routes/admin'));
 
   app.use((req, res, next) => next(httpError(404, 'Page not found.')));

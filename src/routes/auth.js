@@ -8,6 +8,10 @@ const { db } = require('../db');
 const {
   SESSION_COOKIE, httpError, establishSession, flash, safeRedirectPath, audit, Form, EMAIL_RE,
 } = require('../security');
+const mfa = require('../mfa');
+
+const MFA_TTL_MS = 5 * 60 * 1000;
+const MFA_MAX_TRIES = 5;
 
 const router = express.Router();
 
@@ -32,6 +36,9 @@ const q = {
   insert: db.prepare('INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)'),
   fail: db.prepare('UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?'),
   reset: db.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?'),
+  byId: db.prepare('SELECT * FROM users WHERE id = ?'),
+  setLastStep: db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?'),
+  setRecovery: db.prepare('UPDATE users SET recovery_codes = ? WHERE id = ?'),
 };
 
 function passwordErrors(password, confirm, email) {
@@ -106,8 +113,78 @@ router.post('/login', authLimiter, async (req, res) => {
   }
 
   q.reset.run(user.id);
+
+  if (user.totp_enabled) {
+    // Password was right; hold a short-lived "half-logged-in" state until the second factor is checked.
+    await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
+    req.session.mfa = { userId: user.id, at: Date.now(), tries: 0, next };
+    audit(req, 'auth.password_ok_mfa_pending', email, user.id);
+    return res.redirect('/login/2fa');
+  }
+
   await establishSession(req, user);
   audit(req, 'auth.login', email, user.id);
+  res.redirect(next);
+});
+
+function pendingMfa(req) {
+  const m = req.session.mfa;
+  if (!m || Date.now() - m.at > MFA_TTL_MS) {
+    delete req.session.mfa;
+    return null;
+  }
+  return m;
+}
+
+router.get('/login/2fa', (req, res) => {
+  if (req.user) return res.redirect('/pets');
+  if (!pendingMfa(req)) return res.redirect('/login');
+  res.render('auth/2fa', { title: 'Two-step verification', error: null });
+});
+
+router.post('/login/2fa', authLimiter, async (req, res) => {
+  const m = pendingMfa(req);
+  if (!m) {
+    flash(req, 'error', 'Your sign-in took too long. Please log in again.');
+    return res.redirect('/login');
+  }
+  const user = q.byId.get(m.userId);
+  if (!user || !user.totp_enabled) return res.redirect('/login');
+
+  const raw = typeof req.body.code === 'string' ? req.body.code.trim().slice(0, 20) : '';
+  let ok = false;
+  let method = 'totp';
+  const digits = raw.replace(/\s/g, '');
+  if (/^\d{6}$/.test(digits)) {
+    const step = mfa.verifyTotp(mfa.decrypt(user.totp_secret), digits, user.totp_last_step);
+    if (step !== null) {
+      q.setLastStep.run(step, user.id); // a code can never be used twice
+      ok = true;
+    }
+  } else {
+    const remaining = mfa.useRecoveryCode(user.recovery_codes, raw);
+    if (remaining) {
+      q.setRecovery.run(JSON.stringify(remaining), user.id);
+      ok = true;
+      method = 'recovery';
+    }
+  }
+
+  if (!ok) {
+    m.tries += 1;
+    audit(req, 'auth.mfa_failed', user.email, user.id);
+    if (m.tries >= MFA_MAX_TRIES) {
+      delete req.session.mfa;
+      flash(req, 'error', 'Too many incorrect codes. Please log in again.');
+      return res.redirect('/login');
+    }
+    return res.status(401).render('auth/2fa', { title: 'Two-step verification', error: 'That code is not valid. Check your authenticator app and try again.' });
+  }
+
+  const next = m.next;
+  await establishSession(req, user);
+  audit(req, method === 'recovery' ? 'auth.login_recovery_code' : 'auth.login_2fa', user.email, user.id);
+  if (method === 'recovery') flash(req, 'warning', 'You signed in with a recovery code. Each code works once; generate new ones in Account settings if you are running low.');
   res.redirect(next);
 });
 
@@ -121,3 +198,5 @@ router.post('/logout', (req, res, next) => {
 });
 
 module.exports = router;
+
+module.exports.passwordErrors = passwordErrors;

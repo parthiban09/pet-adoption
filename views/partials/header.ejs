@@ -4,22 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> · Paws &amp; Homes</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="<%= asset('style.css') %>">
+  <link rel="icon" href="<%= asset('img/logo.svg') %>" type="image/svg+xml">
+  <script src="<%= asset('app.js') %>" defer></script>
 </head>
 <body class="<%= locals.bodyClass || '' %>">
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/pets"><img src="/static/img/logo.svg" alt="" width="30" height="30"> Paws &amp; Homes</a>
+    <a class="brand" href="/pets"><img src="<%= asset('img/logo.svg') %>" alt="" width="30" height="30"> Paws &amp; Homes</a>
     <% if (locals.user) { %>
     <nav aria-label="Main">
       <a href="/pets" class="<%= locals.path && path.startsWith('/pets') ? 'active' : '' %>">Find a pet</a>
       <a href="/applications" class="<%= locals.path && path.startsWith('/applications') ? 'active' : '' %>">My applications</a>
       <% if (user.role === 'admin') { %><a href="/admin" class="<%= locals.path && path.startsWith('/admin') ? 'active' : '' %>">Admin</a><% } %>
       <span class="divider" aria-hidden="true"></span>
-      <span class="avatar" aria-hidden="true"><%= user.name.trim().charAt(0).toUpperCase() %></span>
-      <span class="who"><%= user.name %></span>
+      <a href="/account" class="account-link <%= locals.path && path.startsWith('/account') ? 'active' : '' %>" title="Account &amp; security">
+        <span class="avatar" aria-hidden="true"><%= user.name.trim().charAt(0).toUpperCase() %></span>
+        <span class="who"><%= user.name %></span>
+      </a>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="_csrf" value="<%= csrf() %>">
         <button class="btn ghost small">Log out</button>
