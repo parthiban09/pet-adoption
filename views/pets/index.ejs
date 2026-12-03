@@ -1,25 +1,50 @@
 <%- include('../partials/header') %>
-<section class="hero">
-  <h1>Find your new best friend</h1>
-  <form method="get" action="/pets" class="filters">
-    <input type="search" name="q" value="<%= search %>" placeholder="Search by name or breed" maxlength="60">
-    <select name="species">
-      <option value="">All species</option>
-      <% SPECIES.forEach(function (s) { %><option value="<%= s %>" <%= s === species ? 'selected' : '' %>><%= s %></option><% }) %>
-    </select>
-    <button class="btn">Search</button>
-  </form>
+<section class="page-head">
+  <div>
+    <h1>Find your new best friend</h1>
+    <p class="muted"><%= counts.available || 0 %> pets ready for a home right now</p>
+  </div>
 </section>
+<form method="get" action="/pets" class="filters card">
+  <input type="search" name="q" value="<%= search %>" placeholder="Search name, breed or colour" maxlength="60" aria-label="Search">
+  <select name="species" aria-label="Species">
+    <option value="">All animals</option>
+    <% SPECIES.forEach(function (s) { %><option value="<%= s %>" <%= s === species ? 'selected' : '' %>><%= fmt.label(s) %>s</option><% }) %>
+  </select>
+  <select name="size" aria-label="Size">
+    <option value="">Any size</option>
+    <% SIZES.forEach(function (s) { %><option value="<%= s %>" <%= s === size ? 'selected' : '' %>><%= fmt.label(s) %></option><% }) %>
+  </select>
+  <label class="check"><input type="checkbox" name="kids" value="1" <%= kids ? 'checked' : '' %>> Good with kids</label>
+  <button class="btn">Search</button>
+  <% if (search || species || size || kids) { %><a class="clear" href="/pets">Clear</a><% } %>
+</form>
+
 <% if (!pets.length) { %>
-  <p class="muted center">No pets match your search.</p>
+  <div class="empty card"><h2>No matches</h2><p class="muted">Try removing a filter — new pets arrive every week.</p></div>
 <% } %>
 <div class="grid">
   <% pets.forEach(function (pet) { %>
   <a class="pet card" href="/pets/<%= pet.id %>">
-    <%- include('../partials/pet-photo', { pet: pet }) %>
+    <div class="pet-media">
+      <%- include('../partials/pet-photo', { pet: pet }) %>
+      <span class="badge <%= pet.status %> on-photo"><%= fmt.label(pet.status) %></span>
+    </div>
     <div class="pet-body">
-      <h2><%= pet.name %> <span class="badge <%= pet.status %>"><%= pet.status %></span></h2>
-      <p class="muted"><%= pet.breed || pet.species %> · <%= pet.age_months < 12 ? pet.age_months + ' mo' : Math.floor(pet.age_months / 12) + ' yr' %> · <%= pet.sex %></p>
+      <div class="pet-title">
+        <h2><%= pet.name %></h2>
+        <span class="fee"><%= fmt.fee(pet.adoption_fee) %></span>
+      </div>
+      <p class="breed"><%= pet.breed || fmt.label(pet.species) %></p>
+      <p class="facts"><%= fmt.ageGroup(pet.age_months) %> · <%= fmt.age(pet.age_months) %> · <%= fmt.label(pet.sex) %> · <%= fmt.label(pet.size) %></p>
+      <ul class="chips">
+        <% if (pet.good_with_kids === 'yes') { %><li>Kid-friendly</li><% } %>
+        <% if (pet.good_with_dogs === 'yes') { %><li>Dog-friendly</li><% } %>
+        <% if (pet.good_with_cats === 'yes') { %><li>Cat-friendly</li><% } %>
+        <% if (pet.vaccinated) { %><li>Vaccinated</li><% } %>
+        <% if (pet.house_trained) { %><li>House-trained</li><% } %>
+      </ul>
+      <% if (pet.location) { %><p class="loc"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg><%= pet.location %></p><% } %>
     </div>
   </a>
   <% }) %>

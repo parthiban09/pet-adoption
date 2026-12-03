@@ -1,4 +1,5 @@
 <%- include('../partials/header') %>
+<a class="back" href="/admin">← Admin</a>
 <h1>Applications</h1>
 <nav class="tabs">
   <% APP_STATUSES.forEach(function (s) { %><a href="/admin/applications?status=<%= s %>" class="<%= s === status ? 'active' : '' %>"><%= s %></a><% }) %>
@@ -6,8 +7,8 @@
 <% if (!apps.length) { %><p class="muted">No <%= status %> applications.</p><% } %>
 <% apps.forEach(function (a) { %>
 <div class="card">
-  <h2><a href="/pets/<%= a.pet_id %>"><%= a.pet_name %></a> <span class="badge <%= a.status %>"><%= a.status %></span></h2>
-  <p class="muted"><%= a.user_name %> · <%= a.user_email %> · <%= a.phone %> · <%= a.home_type %> · <%= new Date(a.created_at).toLocaleString('en-US') %></p>
+  <h2><a href="/pets/<%= a.pet_id %>"><%= a.pet_name %></a> <span class="badge <%= a.status %>"><%= fmt.label(a.status) %></span></h2>
+  <p class="muted"><%= a.user_name %> · <%= a.user_email %> · <%= a.phone %> · <%= fmt.label(a.home_type) %> · <%= fmt.date(a.created_at) %></p>
   <p class="pre"><%= a.message %></p>
   <% if (a.status === 'pending') { %>
   <div class="actions">

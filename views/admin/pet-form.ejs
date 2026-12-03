@@ -1,30 +1,64 @@
 <%- include('../partials/header') %>
-<section class="card narrow">
+<a class="back" href="/admin">← Admin</a>
+<section class="card wide-form">
   <h1><%= title %></h1>
   <%- include('../partials/errors') %>
-  <form method="post" action="<%= pet ? '/admin/pets/' + pet.id : '/admin/pets' %>" enctype="multipart/form-data">
+  <% function sel(name, list) { %>
+    <select name="<%= name %>"><% list.forEach(function (o) { %><option value="<%= o %>" <%= String(values[name]) === o ? 'selected' : '' %>><%= fmt.label(o) %></option><% }) %></select>
+  <% } %>
+  <% function chk(name, text) { %>
+    <label class="check"><input type="checkbox" name="<%= name %>" value="1" <%= Number(values[name]) === 1 ? 'checked' : '' %>> <%= text %></label>
+  <% } %>
+  <form method="post" action="<%= pet ? '/admin/pets/' + pet.id : '/admin/pets' %>" enctype="multipart/form-data" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf() %>">
-    <label>Name <input name="name" value="<%= values.name || '' %>" maxlength="60" required></label>
-    <label>Species
-      <select name="species"><% SPECIES.forEach(function (s) { %><option value="<%= s %>" <%= values.species === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
-    </label>
-    <label>Breed <input name="breed" value="<%= values.breed || '' %>" maxlength="60"></label>
-    <label>Age (months) <input type="number" name="age_months" value="<%= values.age_months ?? '' %>" min="0" max="360" required></label>
-    <label>Sex
-      <select name="sex"><% SEXES.forEach(function (s) { %><option value="<%= s %>" <%= values.sex === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
-    </label>
-    <% if (pet) { %>
-    <label>Status
-      <select name="status"><% STATUSES.forEach(function (s) { %><option value="<%= s %>" <%= values.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
-    </label>
-    <% } %>
-    <label>Description <textarea name="description" rows="5" minlength="10" maxlength="2000" required><%= values.description || '' %></textarea></label>
-    <label>Photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><small>JPEG, PNG or WebP, up to 2 MB.</small></label>
-    <% if (pet && pet.photo) { %>
-      <label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>
-    <% } %>
-    <button class="btn">Save</button>
-    <a href="/admin" class="btn ghost">Cancel</a>
+
+    <fieldset><legend>Basics</legend>
+      <div class="two-col">
+        <label>Name <input name="name" value="<%= values.name || '' %>" maxlength="60" required></label>
+        <label>Species <% sel('species', SPECIES) %></label>
+        <label>Breed <input name="breed" value="<%= values.breed || '' %>" maxlength="60"></label>
+        <label>Colour / markings <input name="colour" value="<%= values.colour || '' %>" maxlength="60"></label>
+        <label>Age (months) <input type="number" name="age_months" value="<%= values.age_months ?? '' %>" min="0" max="360" required></label>
+        <label>Sex <% sel('sex', SEXES) %></label>
+        <label>Size <% sel('size', SIZES) %></label>
+        <label>Weight (kg) <input type="number" name="weight_kg" value="<%= values.weight_kg ?? '' %>" min="0" max="120" step="0.01"></label>
+        <label>Energy level <% sel('energy', ENERGY) %></label>
+        <% if (pet) { %><label>Status <% sel('status', STATUSES) %></label><% } %>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>Health</legend>
+      <div class="checks">
+        <% chk('vaccinated', 'Vaccinated') %><% chk('neutered', 'Neutered / spayed') %>
+        <% chk('microchipped', 'Microchipped') %><% chk('house_trained', 'House / litter trained') %>
+      </div>
+      <label>Health notes <textarea name="medical_notes" rows="3" maxlength="1000"><%= values.medical_notes || '' %></textarea></label>
+    </fieldset>
+
+    <fieldset><legend>Compatibility</legend>
+      <div class="two-col three">
+        <label>Good with children <% sel('good_with_kids', TRISTATE) %></label>
+        <label>Good with dogs <% sel('good_with_dogs', TRISTATE) %></label>
+        <label>Good with cats <% sel('good_with_cats', TRISTATE) %></label>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>Profile</legend>
+      <label>About <textarea name="description" rows="5" minlength="30" maxlength="3000" required><%= values.description || '' %></textarea></label>
+      <label>Personality <textarea name="temperament" rows="3" maxlength="1000"><%= values.temperament || '' %></textarea></label>
+    </fieldset>
+
+    <fieldset><legend>Adoption</legend>
+      <div class="two-col three">
+        <label>Adoption fee (€) <input type="number" name="adoption_fee" value="<%= values.adoption_fee ?? '' %>" min="0" max="5000" required></label>
+        <label>Location <input name="location" value="<%= values.location || '' %>" maxlength="80"></label>
+        <label>Arrival date <input type="date" name="arrival_date" value="<%= values.arrival_date || '' %>"></label>
+      </div>
+      <label>Photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><small>JPEG, PNG or WebP, up to 2 MB.</small></label>
+      <% if (pet && pet.photo) { %><% chk('remove_photo', 'Remove current photo') %><% } %>
+    </fieldset>
+
+    <div class="actions"><button class="btn">Save</button><a href="/admin" class="btn ghost">Cancel</a></div>
   </form>
 </section>
 <%- include('../partials/footer') %>

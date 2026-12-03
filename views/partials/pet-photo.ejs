@@ -1,6 +1,8 @@
-<% var icons = { dog: '🐶', cat: '🐱', rabbit: '🐰', bird: '🐦', other: '🐾' }; %>
 <% if (pet.photo) { %>
-  <img class="photo" src="/uploads/<%= pet.photo %>" alt="Photo of <%= pet.name %>">
+  <img class="photo" src="/uploads/<%= pet.photo %>" alt="Photo of <%= pet.name %>, a <%= (pet.breed || pet.species).toLowerCase() %>" loading="lazy">
 <% } else { %>
-  <div class="photo placeholder" aria-hidden="true"><%= icons[pet.species] %></div>
+  <div class="photo placeholder" role="img" aria-label="No photo yet">
+    <svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><path fill="currentColor" d="M12 13c-2.8 0-5.5 2.6-5.5 5 0 1.4 1.1 2 2.4 2 1.2 0 2-.6 3.1-.6s1.9.6 3.1.6c1.3 0 2.4-.6 2.4-2 0-2.4-2.7-5-5.5-5ZM5.5 12.5c1.2 0 2-1.3 2-2.8s-.8-2.7-2-2.7-2 1.2-2 2.7.8 2.8 2 2.8Zm13 0c1.2 0 2-1.3 2-2.8s-.8-2.7-2-2.7-2 1.2-2 2.7.8 2.8 2 2.8ZM9 8c1.2 0 2-1.3 2-2.8S10.2 2.5 9 2.5 7 3.7 7 5.2 7.8 8 9 8Zm6 0c1.2 0 2-1.3 2-2.8s-.8-2.7-2-2.7-2 1.2-2 2.7.8 2.8 2 2.8Z"/></svg>
+    <span>Photo coming soon</span>
+  </div>
 <% } %>

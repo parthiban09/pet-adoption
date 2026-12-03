@@ -13,7 +13,7 @@ const STORED_NAME_RE = /^[a-f0-9]{32}\.(jpg|png|webp)$/;
 // Files are held in memory and only written after content sniffing + CSRF checks.
 const parser = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_BYTES, files: 1, fields: 20, fieldSize: 16 * 1024, parts: 25 },
+  limits: { fileSize: MAX_BYTES, files: 1, fields: 40, fieldSize: 16 * 1024, parts: 45 },
   fileFilter(req, file, cb) {
     if (!ALLOWED_MIME.has(file.mimetype)) {
       req.uploadError = 'Photo must be a JPEG, PNG or WebP image.';
@@ -28,7 +28,7 @@ function parseUpload(req, res, next) {
     req.body ??= {};
     if (err) {
       if (err instanceof multer.MulterError) {
-        req.uploadError = err.code === 'LIMIT_FILE_SIZE' ? 'Photo must be 2 MB or smaller.' : 'Upload rejected.';
+        req.uploadError = err.code === 'LIMIT_FILE_SIZE' ? 'Photo must be 2 MB or smaller.' : `Upload rejected (${err.code}).`;
         return next();
       }
       return next(err);

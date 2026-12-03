@@ -1,17 +1,17 @@
 <%- include('../partials/header') %>
-<h1>My applications</h1>
-<% if (!apps.length) { %><p class="muted">You haven't applied for any pets yet. <a href="/pets">Browse pets</a>.</p><% } %>
+<section class="page-head"><div><h1>My applications</h1><p class="muted">Track where each application is in our review.</p></div></section>
+<% if (!apps.length) { %><div class="empty card"><h2>No applications yet</h2><p class="muted"><a href="/pets">Browse pets</a> and apply when you find a match.</p></div><% } %>
 <% apps.forEach(function (a) { %>
-<div class="card row">
+<div class="card app-row">
   <div>
-    <h2><a href="/pets/<%= a.pet_id %>"><%= a.pet_name %></a> <span class="badge <%= a.status %>"><%= a.status %></span></h2>
-    <p class="muted">Submitted <%= new Date(a.created_at).toLocaleDateString('en-US') %></p>
+    <h2><a href="/pets/<%= a.pet_id %>"><%= a.pet_name %></a> <span class="badge <%= a.status %>"><%= fmt.label(a.status) %></span></h2>
+    <p class="muted">Submitted <%= fmt.date(a.created_at) %><%= a.decided_at ? ' · Updated ' + fmt.date(a.decided_at) : '' %></p>
     <p class="pre"><%= a.message %></p>
   </div>
   <% if (a.status === 'pending') { %>
   <form method="post" action="/applications/<%= a.id %>/withdraw" data-confirm="Withdraw this application?">
     <input type="hidden" name="_csrf" value="<%= csrf() %>">
-    <button class="btn ghost">Withdraw</button>
+    <button class="btn ghost small">Withdraw</button>
   </form>
   <% } %>
 </div>

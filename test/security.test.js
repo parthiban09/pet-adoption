@@ -82,7 +82,7 @@ after(() => {
 });
 
 test('security headers are set and framework is not disclosed', async () => {
-  const res = await new Client().get('/pets');
+  const res = await new Client().get('/login');
   assert.equal(res.status, 200);
   const csp = res.headers.get('content-security-policy');
   assert.match(csp, /script-src 'self'/);
@@ -169,8 +169,22 @@ test('user-supplied content is HTML-escaped (XSS)', async () => {
   assert.ok(res.text_.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
 });
 
+test('whole site requires login: pets, profiles and photos are not public', async () => {
+  const anon = new Client();
+  for (const url of ['/', '/pets', `/pets/${petId}`, '/uploads/0123456789abcdef0123456789abcdef.jpg', '/applications', '/nope']) {
+    const res = await anon.get(url);
+    assert.equal(res.status, 302, url);
+    assert.match(res.headers.get('location'), /^\/login/, url);
+  }
+  assert.equal((await anon.get('/register')).status, 200);
+});
+
 test('SQL injection in search is treated as data', async () => {
-  const res = await new Client().get(`/pets?q=${encodeURIComponent("' OR 1=1 --")}&species=dog`);
+  const c = new Client();
+  await c.register('Gina', 'gina@test.test');
+  const ok = await c.get('/pets?species=dog');
+  assert.ok(ok.text_.includes('Rex'));
+  const res = await c.get(`/pets?q=${encodeURIComponent("' OR 1=1 --")}&species=dog`);
   assert.equal(res.status, 200);
   assert.ok(!res.text_.includes('Rex'));
 });
@@ -209,7 +223,11 @@ test('upload rejects non-image content disguised as PNG', async () => {
   await admin.login(ADMIN.email, ADMIN.password);
   const _csrf = await admin.csrf('/admin/pets/new');
   const fd = new FormData();
-  for (const [k, v] of Object.entries({ _csrf, name: 'Evil', species: 'cat', age_months: '3', sex: 'male', description: 'Ten chars or more' }))
+  for (const [k, v] of Object.entries({
+    _csrf, name: 'Evil', species: 'cat', age_months: '3', sex: 'male', size: 'small', energy: 'low',
+    good_with_kids: 'yes', good_with_dogs: 'no', good_with_cats: 'unknown', adoption_fee: '50',
+    description: 'A perfectly valid description that is long enough.',
+  }))
     fd.append(k, v);
   fd.append('photo', new Blob(['<svg onload=alert(1)>'], { type: 'image/png' }), 'x.png');
   const res = await admin.req('POST', '/admin/pets', { body: fd });
@@ -235,4 +253,29 @@ test('logout destroys the session server-side', async () => {
   const replay = new Client();
   replay.cookies.set('pa.sid', sid);
   assert.equal((await replay.get('/admin')).status, 302);
+});
+
+test('admin can create a pet with the full profile form and a real image', async () => {
+  const admin = new Client();
+  await admin.login(ADMIN.email, ADMIN.password);
+  const _csrf = await admin.csrf('/admin/pets/new');
+  const fd = new FormData();
+  const fields = {
+    _csrf, name: 'Daisy', species: 'dog', breed: 'Cocker Spaniel', colour: 'Golden', age_months: '20', sex: 'female',
+    size: 'medium', weight_kg: '12.5', energy: 'medium', vaccinated: '1', neutered: '1', microchipped: '1',
+    house_trained: '1', good_with_kids: 'yes', good_with_dogs: 'yes', good_with_cats: 'no',
+    description: 'Daisy is a gentle spaniel who loves walks and cuddles on the sofa.',
+    temperament: 'Sweet and calm.', medical_notes: 'All vaccinations up to date.', adoption_fee: '150',
+    location: 'Dublin shelter', arrival_date: '2026-11-01',
+  };
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+  fd.append('photo', new Blob([png], { type: 'image/png' }), 'daisy.png');
+  const res = await admin.req('POST', '/admin/pets', { body: fd });
+  assert.equal(res.status, 302, res.text_.match(/<li>(.*?)<\/li>/g)?.join(' '));
+  const pet = db.prepare("SELECT * FROM pets WHERE name = 'Daisy'").get();
+  assert.equal(pet.weight_kg, 12.5);
+  assert.equal(pet.good_with_cats, 'no');
+  assert.equal(pet.vaccinated, 1);
+  assert.match(pet.photo, /^[a-f0-9]{32}\.png$/);
 });

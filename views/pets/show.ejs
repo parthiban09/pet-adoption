@@ -1,33 +1,80 @@
 <%- include('../partials/header') %>
-<article class="card detail">
-  <%- include('../partials/pet-photo', { pet: pet }) %>
-  <div>
-    <h1><%= pet.name %> <span class="badge <%= pet.status %>"><%= pet.status %></span></h1>
-    <p class="muted"><%= pet.species %><%= pet.breed ? ' · ' + pet.breed : '' %> · <%= pet.age_months %> months · <%= pet.sex %></p>
-    <p class="pre"><%= pet.description %></p>
+<a class="back" href="/pets">← All pets</a>
+<article class="profile">
+  <div class="profile-media card"><%- include('../partials/pet-photo', { pet: pet }) %></div>
+
+  <div class="profile-main card">
+    <div class="pet-title">
+      <h1><%= pet.name %></h1>
+      <span class="badge <%= pet.status %>"><%= fmt.label(pet.status) %></span>
+    </div>
+    <p class="breed big"><%= pet.breed || fmt.label(pet.species) %><%= pet.colour ? ' · ' + pet.colour : '' %></p>
+
+    <dl class="facts-grid">
+      <div><dt>Age</dt><dd><%= fmt.age(pet.age_months) %> <small>(<%= fmt.ageGroup(pet.age_months) %>)</small></dd></div>
+      <div><dt>Sex</dt><dd><%= fmt.label(pet.sex) %></dd></div>
+      <div><dt>Size</dt><dd><%= fmt.label(pet.size) %></dd></div>
+      <div><dt>Weight</dt><dd><%= pet.weight_kg != null ? pet.weight_kg + ' kg' : '—' %></dd></div>
+      <div><dt>Energy</dt><dd><%= fmt.label(pet.energy) %></dd></div>
+      <div><dt>Species</dt><dd><%= fmt.label(pet.species) %></dd></div>
+    </dl>
+
+    <div class="adopt-box">
+      <div><span class="muted">Adoption fee</span><strong><%= fmt.fee(pet.adoption_fee) %></strong></div>
+      <div><span class="muted">Location</span><strong><%= pet.location || 'Main shelter' %></strong></div>
+      <% if (pet.arrival_date) { %><div><span class="muted">With us since</span><strong><%= fmt.date(pet.arrival_date) %></strong></div><% } %>
+      <% if (pet.status === 'available' && !existing) { %><a class="btn block" href="#apply">Apply to adopt <%= pet.name %></a><% } %>
+    </div>
   </div>
 </article>
 
-<section class="card">
+<div class="profile-details">
+  <section class="card">
+    <h2>About <%= pet.name %></h2>
+    <p class="pre"><%= pet.description %></p>
+    <% if (pet.temperament) { %>
+      <h3>Personality</h3>
+      <p class="pre"><%= pet.temperament %></p>
+    <% } %>
+  </section>
+
+  <section class="card">
+    <h2>Health</h2>
+    <ul class="checklist">
+      <% [['vaccinated','Vaccinated'],['neutered', pet.sex === 'female' ? 'Spayed' : 'Neutered'],['microchipped','Microchipped'],['house_trained', pet.species === 'dog' ? 'House-trained' : 'Litter / cage trained']].forEach(function (h) { %>
+        <li class="<%= pet[h[0]] ? 'yes' : 'no' %>"><span aria-hidden="true"><%= pet[h[0]] ? '✓' : '–' %></span> <%= h[1] %><span class="sr"><%= pet[h[0]] ? ': yes' : ': no' %></span></li>
+      <% }) %>
+    </ul>
+    <% if (pet.medical_notes) { %><h3>Health notes</h3><p class="pre"><%= pet.medical_notes %></p><% } %>
+
+    <h2>Gets along with</h2>
+    <ul class="checklist">
+      <% [['good_with_kids','Children'],['good_with_dogs','Dogs'],['good_with_cats','Cats']].forEach(function (g) { var v = pet[g[0]]; %>
+        <li class="<%= v %>"><span aria-hidden="true"><%= v === 'yes' ? '✓' : v === 'no' ? '✕' : '?' %></span> <%= g[1] %> <small class="muted"><%= v === 'unknown' ? '(not tested)' : '' %></small></li>
+      <% }) %>
+    </ul>
+  </section>
+</div>
+
+<section class="card" id="apply">
   <h2>Adopt <%= pet.name %></h2>
   <% if (pet.status !== 'available') { %>
     <p class="muted"><%= pet.name %> is not accepting new applications right now.</p>
-  <% } else if (!locals.user) { %>
-    <p><a href="/login?next=/pets/<%= pet.id %>">Log in</a> or <a href="/register">create an account</a> to apply.</p>
   <% } else if (existing) { %>
-    <p>You already have a <strong><%= existing.status %></strong> application. <a href="/applications">View it</a>.</p>
+    <p>You already have a <strong><%= existing.status %></strong> application for <%= pet.name %>. <a href="/applications">View it</a>.</p>
   <% } else { %>
+    <p class="muted">Tell us a little about your home. Our team reviews every application, usually within 3 working days.</p>
     <%- include('../partials/errors') %>
-    <form method="post" action="/pets/<%= pet.id %>/apply">
+    <form method="post" action="/pets/<%= pet.id %>/apply" class="form two-col">
       <input type="hidden" name="_csrf" value="<%= csrf() %>">
       <label>Phone <input type="tel" name="phone" value="<%= values.phone || '' %>" maxlength="20" required autocomplete="tel"></label>
       <label>Home type
         <select name="home_type" required>
-          <% HOME_TYPES.forEach(function (h) { %><option value="<%= h %>" <%= values.home_type === h ? 'selected' : '' %>><%= h %></option><% }) %>
+          <% HOME_TYPES.forEach(function (h) { %><option value="<%= h %>" <%= values.home_type === h ? 'selected' : '' %>><%= fmt.label(h) %></option><% }) %>
         </select>
       </label>
-      <label>Why would you be a great match? <textarea name="message" rows="5" minlength="20" maxlength="2000" required><%= values.message || '' %></textarea></label>
-      <button class="btn">Submit application</button>
+      <label class="span">Why would you be a great match? <textarea name="message" rows="5" minlength="20" maxlength="2000" required placeholder="Your daily routine, other pets, garden, experience…"><%= values.message || '' %></textarea></label>
+      <div class="span"><button class="btn">Submit application</button></div>
     </form>
   <% } %>
 </section>

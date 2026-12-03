@@ -4,15 +4,23 @@ Node 22.13+ · Express 5 · SQLite (`node:sqlite`) · EJS server-rendered pages.
 
 ```bash
 npm install
-npm run seed     # creates admin + sample pets; dev password goes to .dev-admin-credentials
+npm run seed     # creates admin + 9 sample pets with photos; dev password goes to .dev-admin-credentials
 npm start        # http://localhost:3000
-npm test         # 15 end-to-end security tests
+npm test         # 17 end-to-end security tests
+```
+
+Already ran an older version? Replace the old sample pets with the new detailed ones (this deletes existing pets and their applications):
+```bash
+npm run seed -- --reset-pets
 ```
 
 ## Features
-- **Visitors:** browse/search adoptable pets.
-- **Users:** register, log in, apply to adopt, track or withdraw applications.
+- **Members-only:** every page except login and sign-up requires an account, including pet photos.
+- **Detailed pet profiles:** photo, breed, colour, age, sex, size, weight, energy level, vaccination / neutering / microchip / house-training status, compatibility with children, dogs and cats, personality, health notes, adoption fee, location and arrival date.
+- **Users:** search and filter pets (species, size, good with kids), apply to adopt, track or withdraw applications.
 - **Admins:** add/edit/delete pets with photo upload, approve/reject applications (approving marks the pet adopted and auto-rejects other pending applications), view audit log.
+
+Sample photos are free Unsplash images; see `seed-photos/CREDITS.md`.
 
 ## Security controls
 | Threat | Control |
@@ -24,7 +32,7 @@ npm test         # 15 end-to-end security tests
 | CSRF | Per-session synchronizer token on every POST + Origin check; multipart only allowed on upload routes |
 | XSS | EJS auto-escaping everywhere; strict CSP (no inline scripts/styles); uploads served with `sandbox` CSP |
 | SQL injection | Prepared statements only; LIKE wildcards escaped |
-| Broken access control / IDOR | `requireAuth`/`requireAdmin` middleware; ownership in WHERE clauses; role re-read from DB each request |
+| Broken access control / IDOR | Whole site behind login; `requireAuth`/`requireAdmin` middleware; ownership in WHERE clauses; role re-read from DB each request |
 | Malicious uploads | 2 MB limit, memory buffer, magic-byte sniffing (JPEG/PNG/WebP), random filenames, written only after CSRF check |
 | Open redirect | `next=` restricted to same-site relative paths |
 | Clickjacking / sniffing / leaks | Helmet: `frame-ancestors 'none'`, nosniff, Referrer-Policy, Permissions-Policy, no `X-Powered-By`, `Cache-Control: no-store` |

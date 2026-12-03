@@ -123,6 +123,14 @@ function requireAuth(req, res, next) {
   next(httpError(401, 'Please log in.'));
 }
 
+// Whole site is members-only: everything except the login/register pages needs a session.
+const PUBLIC_PATHS = new Set(['/login', '/register']);
+function requireLoginForSite(req, res, next) {
+  if (PUBLIC_PATHS.has(req.path)) return next();
+  if (req.path === '/') return res.redirect(req.user ? '/pets' : '/login');
+  requireAuth(req, res, next);
+}
+
 function requireAdmin(req, res, next) {
   if (!req.user) return requireAuth(req, res, next);
   if (req.user.role !== 'admin') return next(httpError(403, 'You do not have permission to view this page.'));
@@ -184,6 +192,29 @@ class Form {
     return n;
   }
 
+  // Checkbox: only the exact value "1" counts as ticked.
+  bool(name) {
+    const v = this.src[name] === '1' ? 1 : 0;
+    this.values[name] = v;
+    return v;
+  }
+
+  decimal(name, { label = name, min, max, optional = false } = {}) {
+    const raw = typeof this.src[name] === 'string' ? this.src[name].trim() : '';
+    this.values[name] = raw;
+    if (!raw) {
+      if (!optional) this.errors.push(`${label} is required.`);
+      return null;
+    }
+    if (!/^\d{1,4}(\.\d{1,2})?$/.test(raw)) {
+      this.errors.push(`${label} must be a number (up to 2 decimals).`);
+      return null;
+    }
+    const n = Number(raw);
+    if (n < min || n > max) this.errors.push(`${label} must be between ${min} and ${max}.`);
+    return n;
+  }
+
   get ok() {
     return this.errors.length === 0;
   }
@@ -206,6 +237,7 @@ module.exports = {
   establishSession,
   flash,
   requireAuth,
+  requireLoginForSite,
   requireAdmin,
   safeRedirectPath,
   audit,

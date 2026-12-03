@@ -1,16 +1,15 @@
-<%- include('../partials/header') %>
-<section class="card narrow">
-  <h1>Create account</h1>
+<%- include('../partials/auth-layout-top') %>
+  <h1>Create your account</h1>
+  <p class="muted">It takes a minute, and lets you apply to adopt.</p>
   <%- include('../partials/errors') %>
-  <form method="post" action="/register">
+  <form method="post" action="/register" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf() %>">
     <label>Full name <input name="name" value="<%= values.name || '' %>" maxlength="80" required autocomplete="name"></label>
     <label>Email <input type="email" name="email" value="<%= values.email || '' %>" maxlength="254" required autocomplete="email"></label>
     <label>Password <input type="password" name="password" minlength="12" maxlength="72" required autocomplete="new-password">
-      <small>At least 12 characters. A passphrase works well.</small></label>
+      <small>At least 12 characters. A short phrase like “blue kettle rainy monday” works well.</small></label>
     <label>Confirm password <input type="password" name="confirm" minlength="12" maxlength="72" required autocomplete="new-password"></label>
-    <button class="btn">Create account</button>
+    <button class="btn block">Create account</button>
   </form>
-  <p class="muted">Already have an account? <a href="/login">Log in</a></p>
-</section>
-<%- include('../partials/footer') %>
+  <p class="muted center">Already a member? <a href="/login">Log in</a></p>
+<%- include('../partials/auth-layout-bottom') %>

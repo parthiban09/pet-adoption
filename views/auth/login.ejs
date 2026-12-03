@@ -1,14 +1,14 @@
-<%- include('../partials/header') %>
-<section class="card narrow">
-  <h1>Log in</h1>
+<%- include('../partials/auth-layout-top') %>
+  <h1>Welcome back</h1>
+  <p class="muted">Log in to see pets available for adoption.</p>
   <% if (error) { %><div class="flash error" role="alert"><%= error %></div><% } %>
-  <form method="post" action="/login" autocomplete="on">
+  <form method="post" action="/login" autocomplete="on" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf() %>">
     <input type="hidden" name="next" value="<%= next %>">
-    <label>Email <input type="email" name="email" value="<%= email %>" maxlength="254" required autocomplete="username"></label>
+    <label>Email <input type="email" name="email" value="<%= email %>" maxlength="254" required autocomplete="username" autofocus></label>
     <label>Password <input type="password" name="password" maxlength="128" required autocomplete="current-password"></label>
-    <button class="btn">Log in</button>
+    <button class="btn block">Log in</button>
   </form>
-  <p class="muted">New here? <a href="/register">Create an account</a></p>
-</section>
-<%- include('../partials/footer') %>
+  <p class="muted center">New to Paws &amp; Homes? <a href="/register">Create an account</a></p>
+  <p class="secure-note"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3Z"/></svg> Protected: accounts lock after 5 failed attempts.</p>
+<%- include('../partials/auth-layout-bottom') %>

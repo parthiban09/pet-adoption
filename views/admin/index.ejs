@@ -1,28 +1,36 @@
 <%- include('../partials/header') %>
-<div class="row"><h1>Admin</h1>
+<section class="page-head">
+  <div><h1>Admin</h1><p class="muted"><%= pets.length %> pets · <%= pending %> applications waiting for review</p></div>
   <div class="actions">
-    <a class="btn" href="/admin/pets/new">Add pet</a>
-    <a class="btn ghost" href="/admin/applications">Applications (<%= pending %> pending)</a>
+    <a class="btn" href="/admin/pets/new">+ Add pet</a>
+    <a class="btn ghost" href="/admin/applications">Review applications<% if (pending) { %> <span class="count"><%= pending %></span><% } %></a>
     <a class="btn ghost" href="/admin/audit">Audit log</a>
   </div>
-</div>
+</section>
+<div class="table-wrap card flush">
 <table class="table">
-  <thead><tr><th>Name</th><th>Species</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>Pet</th><th>Species</th><th>Age</th><th>Fee</th><th>Status</th><th></th></tr></thead>
   <tbody>
   <% pets.forEach(function (p) { %>
     <tr>
-      <td><a href="/pets/<%= p.id %>"><%= p.name %></a></td>
-      <td><%= p.species %></td>
-      <td><span class="badge <%= p.status %>"><%= p.status %></span></td>
-      <td class="actions">
+      <td><div class="pet-cell">
+        <% if (p.photo) { %><img src="/uploads/<%= p.photo %>" alt="" class="thumb"><% } else { %><span class="thumb"></span><% } %>
+        <a href="/pets/<%= p.id %>"><%= p.name %></a>
+      </div></td>
+      <td><%= fmt.label(p.species) %><% if (p.breed) { %> <small class="muted">· <%= p.breed %></small><% } %></td>
+      <td><%= fmt.age(p.age_months) %></td>
+      <td><%= fmt.fee(p.adoption_fee) %></td>
+      <td><span class="badge <%= p.status %>"><%= fmt.label(p.status) %></span></td>
+      <td><div class="actions right">
         <a href="/admin/pets/<%= p.id %>/edit">Edit</a>
         <form method="post" action="/admin/pets/<%= p.id %>/delete" class="inline" data-confirm="Delete this pet and all its applications?">
           <input type="hidden" name="_csrf" value="<%= csrf() %>">
           <button class="link danger">Delete</button>
         </form>
-      </td>
+      </div></td>
     </tr>
   <% }) %>
   </tbody>
 </table>
+</div>
 <%- include('../partials/footer') %>

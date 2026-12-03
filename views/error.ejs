@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
-<section class="card narrow center">
-  <h1><%= status %></h1>
+<section class="card narrow center error-page">
+  <p class="code"><%= status %></p>
   <p><%= message %></p>
-  <a class="btn" href="/pets">Back to pets</a>
+  <a class="btn" href="<%= locals.user ? '/pets' : '/login' %>"><%= locals.user ? 'Back to pets' : 'Go to login' %></a>
 </section>
 <%- include('partials/footer') %>

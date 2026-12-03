@@ -67,6 +67,30 @@ db.exec(`
   );
 `);
 
+// Detailed profile columns, added in place so existing databases upgrade automatically.
+const PET_COLUMNS = {
+  size: "TEXT NOT NULL DEFAULT 'medium' CHECK (size IN ('small','medium','large','xlarge'))",
+  weight_kg: 'REAL CHECK (weight_kg IS NULL OR weight_kg BETWEEN 0 AND 120)',
+  colour: "TEXT NOT NULL DEFAULT ''",
+  energy: "TEXT NOT NULL DEFAULT 'medium' CHECK (energy IN ('low','medium','high'))",
+  vaccinated: 'INTEGER NOT NULL DEFAULT 0 CHECK (vaccinated IN (0,1))',
+  neutered: 'INTEGER NOT NULL DEFAULT 0 CHECK (neutered IN (0,1))',
+  microchipped: 'INTEGER NOT NULL DEFAULT 0 CHECK (microchipped IN (0,1))',
+  house_trained: 'INTEGER NOT NULL DEFAULT 0 CHECK (house_trained IN (0,1))',
+  good_with_kids: "TEXT NOT NULL DEFAULT 'unknown' CHECK (good_with_kids IN ('yes','no','unknown'))",
+  good_with_dogs: "TEXT NOT NULL DEFAULT 'unknown' CHECK (good_with_dogs IN ('yes','no','unknown'))",
+  good_with_cats: "TEXT NOT NULL DEFAULT 'unknown' CHECK (good_with_cats IN ('yes','no','unknown'))",
+  temperament: "TEXT NOT NULL DEFAULT ''",
+  medical_notes: "TEXT NOT NULL DEFAULT ''",
+  adoption_fee: 'INTEGER NOT NULL DEFAULT 0 CHECK (adoption_fee BETWEEN 0 AND 5000)',
+  location: "TEXT NOT NULL DEFAULT ''",
+  arrival_date: "TEXT NOT NULL DEFAULT ''",
+};
+const existing = new Set(db.prepare('PRAGMA table_info(pets)').all().map((c) => c.name));
+for (const [name, def] of Object.entries(PET_COLUMNS)) {
+  if (!existing.has(name)) db.exec(`ALTER TABLE pets ADD COLUMN ${name} ${def}`);
+}
+
 function transaction(fn) {
   db.exec('BEGIN IMMEDIATE');
   try {

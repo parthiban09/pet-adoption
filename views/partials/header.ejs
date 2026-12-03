@@ -5,26 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> · Paws &amp; Homes</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
   <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body class="<%= locals.bodyClass || '' %>">
 <header class="topbar">
-  <a class="brand" href="/pets">🐾 Paws &amp; Homes</a>
-  <nav>
-    <a href="/pets">Adopt</a>
+  <div class="topbar-inner">
+    <a class="brand" href="/pets"><img src="/static/img/logo.svg" alt="" width="30" height="30"> Paws &amp; Homes</a>
     <% if (locals.user) { %>
-      <a href="/applications">My applications</a>
-      <% if (user.role === 'admin') { %><a href="/admin">Admin</a><% } %>
+    <nav aria-label="Main">
+      <a href="/pets" class="<%= locals.path && path.startsWith('/pets') ? 'active' : '' %>">Find a pet</a>
+      <a href="/applications" class="<%= locals.path && path.startsWith('/applications') ? 'active' : '' %>">My applications</a>
+      <% if (user.role === 'admin') { %><a href="/admin" class="<%= locals.path && path.startsWith('/admin') ? 'active' : '' %>">Admin</a><% } %>
+      <span class="divider" aria-hidden="true"></span>
+      <span class="avatar" aria-hidden="true"><%= user.name.trim().charAt(0).toUpperCase() %></span>
       <span class="who"><%= user.name %></span>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="_csrf" value="<%= csrf() %>">
-        <button class="link">Log out</button>
+        <button class="btn ghost small">Log out</button>
       </form>
-    <% } else { %>
-      <a href="/login">Log in</a>
-      <a class="btn small" href="/register">Sign up</a>
+    </nav>
     <% } %>
-  </nav>
+  </div>
 </header>
 <main>
 <% if (locals.flash) { %><div class="flash <%= flash.type %>" role="status"><%= flash.msg %></div><% } %>

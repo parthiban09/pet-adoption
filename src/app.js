@@ -8,7 +8,7 @@ const config = require('./config');
 const { db } = require('./db');
 const SqliteStore = require('./session-store')(session);
 const {
-  SESSION_COOKIE, httpError, csrfLocals, globalCsrf, checkOrigin, loadUser,
+  SESSION_COOKIE, httpError, csrfLocals, globalCsrf, checkOrigin, loadUser, requireLoginForSite,
 } = require('./security');
 
 function createApp() {
@@ -17,6 +17,7 @@ function createApp() {
   if (config.trustProxy) app.set('trust proxy', 1);
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
+  app.locals.fmt = require('./format');
 
   // Security headers: strict CSP (no inline scripts/styles), clickjacking, MIME sniffing, HSTS, etc.
   app.use(
@@ -57,15 +58,6 @@ function createApp() {
   );
 
   app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h', index: false }));
-  app.use(
-    '/uploads',
-    express.static(config.uploadsDir, {
-      index: false,
-      dotfiles: 'deny',
-      maxAge: '7d',
-      setHeaders: (res) => res.set('Content-Security-Policy', "default-src 'none'; sandbox"),
-    })
-  );
 
   app.use(express.urlencoded({ extended: false, limit: '20kb', parameterLimit: 50 }));
 
@@ -94,13 +86,25 @@ function createApp() {
 
   app.use(csrfLocals, checkOrigin, globalCsrf, loadUser);
 
+  // Members-only: everything below (pets, photos, applications, admin) needs a login.
+  app.use(requireLoginForSite);
+
+  app.use(
+    '/uploads',
+    express.static(config.uploadsDir, {
+      index: false,
+      dotfiles: 'deny',
+      maxAge: 0,
+      setHeaders: (res) => res.set('Content-Security-Policy', "default-src 'none'; sandbox"),
+    })
+  );
+
   app.use((req, res, next) => {
     res.locals.title = 'Pet Adoption';
     res.locals.path = req.path;
     next();
   });
 
-  app.get('/', (req, res) => res.redirect('/pets'));
   app.use(require('./routes/auth'));
   app.use(require('./routes/pets'));
   app.use('/applications', require('./routes/applications'));
