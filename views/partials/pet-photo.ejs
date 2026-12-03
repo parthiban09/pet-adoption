@@ -1,0 +1,6 @@
+<% var icons = { dog: '🐶', cat: '🐱', rabbit: '🐰', bird: '🐦', other: '🐾' }; %>
+<% if (pet.photo) { %>
+  <img class="photo" src="/uploads/<%= pet.photo %>" alt="Photo of <%= pet.name %>">
+<% } else { %>
+  <div class="photo placeholder" aria-hidden="true"><%= icons[pet.species] %></div>
+<% } %>

@@ -1,0 +1,12 @@
+<%- include('../partials/header') %>
+<h1>Audit log</h1>
+<p class="muted">Most recent 200 security-relevant events.</p>
+<table class="table">
+  <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead>
+  <tbody>
+  <% entries.forEach(function (e) { %>
+    <tr><td><%= new Date(e.created_at).toLocaleString('en-US') %></td><td><%= e.user_email || '—' %></td><td><code><%= e.action %></code></td><td><%= e.detail %></td><td><%= e.ip %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<%- include('../partials/footer') %>

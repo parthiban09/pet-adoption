@@ -1,0 +1,34 @@
+<%- include('../partials/header') %>
+<article class="card detail">
+  <%- include('../partials/pet-photo', { pet: pet }) %>
+  <div>
+    <h1><%= pet.name %> <span class="badge <%= pet.status %>"><%= pet.status %></span></h1>
+    <p class="muted"><%= pet.species %><%= pet.breed ? ' · ' + pet.breed : '' %> · <%= pet.age_months %> months · <%= pet.sex %></p>
+    <p class="pre"><%= pet.description %></p>
+  </div>
+</article>
+
+<section class="card">
+  <h2>Adopt <%= pet.name %></h2>
+  <% if (pet.status !== 'available') { %>
+    <p class="muted"><%= pet.name %> is not accepting new applications right now.</p>
+  <% } else if (!locals.user) { %>
+    <p><a href="/login?next=/pets/<%= pet.id %>">Log in</a> or <a href="/register">create an account</a> to apply.</p>
+  <% } else if (existing) { %>
+    <p>You already have a <strong><%= existing.status %></strong> application. <a href="/applications">View it</a>.</p>
+  <% } else { %>
+    <%- include('../partials/errors') %>
+    <form method="post" action="/pets/<%= pet.id %>/apply">
+      <input type="hidden" name="_csrf" value="<%= csrf() %>">
+      <label>Phone <input type="tel" name="phone" value="<%= values.phone || '' %>" maxlength="20" required autocomplete="tel"></label>
+      <label>Home type
+        <select name="home_type" required>
+          <% HOME_TYPES.forEach(function (h) { %><option value="<%= h %>" <%= values.home_type === h ? 'selected' : '' %>><%= h %></option><% }) %>
+        </select>
+      </label>
+      <label>Why would you be a great match? <textarea name="message" rows="5" minlength="20" maxlength="2000" required><%= values.message || '' %></textarea></label>
+      <button class="btn">Submit application</button>
+    </form>
+  <% } %>
+</section>
+<%- include('../partials/footer') %>

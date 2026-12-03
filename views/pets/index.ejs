@@ -1,0 +1,27 @@
+<%- include('../partials/header') %>
+<section class="hero">
+  <h1>Find your new best friend</h1>
+  <form method="get" action="/pets" class="filters">
+    <input type="search" name="q" value="<%= search %>" placeholder="Search by name or breed" maxlength="60">
+    <select name="species">
+      <option value="">All species</option>
+      <% SPECIES.forEach(function (s) { %><option value="<%= s %>" <%= s === species ? 'selected' : '' %>><%= s %></option><% }) %>
+    </select>
+    <button class="btn">Search</button>
+  </form>
+</section>
+<% if (!pets.length) { %>
+  <p class="muted center">No pets match your search.</p>
+<% } %>
+<div class="grid">
+  <% pets.forEach(function (pet) { %>
+  <a class="pet card" href="/pets/<%= pet.id %>">
+    <%- include('../partials/pet-photo', { pet: pet }) %>
+    <div class="pet-body">
+      <h2><%= pet.name %> <span class="badge <%= pet.status %>"><%= pet.status %></span></h2>
+      <p class="muted"><%= pet.breed || pet.species %> · <%= pet.age_months < 12 ? pet.age_months + ' mo' : Math.floor(pet.age_months / 12) + ' yr' %> · <%= pet.sex %></p>
+    </div>
+  </a>
+  <% }) %>
+</div>
+<%- include('../partials/footer') %>

@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+<div class="row"><h1>Admin</h1>
+  <div class="actions">
+    <a class="btn" href="/admin/pets/new">Add pet</a>
+    <a class="btn ghost" href="/admin/applications">Applications (<%= pending %> pending)</a>
+    <a class="btn ghost" href="/admin/audit">Audit log</a>
+  </div>
+</div>
+<table class="table">
+  <thead><tr><th>Name</th><th>Species</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  <% pets.forEach(function (p) { %>
+    <tr>
+      <td><a href="/pets/<%= p.id %>"><%= p.name %></a></td>
+      <td><%= p.species %></td>
+      <td><span class="badge <%= p.status %>"><%= p.status %></span></td>
+      <td class="actions">
+        <a href="/admin/pets/<%= p.id %>/edit">Edit</a>
+        <form method="post" action="/admin/pets/<%= p.id %>/delete" class="inline" data-confirm="Delete this pet and all its applications?">
+          <input type="hidden" name="_csrf" value="<%= csrf() %>">
+          <button class="link danger">Delete</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+<%- include('../partials/footer') %>

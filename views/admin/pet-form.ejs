@@ -1,0 +1,30 @@
+<%- include('../partials/header') %>
+<section class="card narrow">
+  <h1><%= title %></h1>
+  <%- include('../partials/errors') %>
+  <form method="post" action="<%= pet ? '/admin/pets/' + pet.id : '/admin/pets' %>" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="<%= csrf() %>">
+    <label>Name <input name="name" value="<%= values.name || '' %>" maxlength="60" required></label>
+    <label>Species
+      <select name="species"><% SPECIES.forEach(function (s) { %><option value="<%= s %>" <%= values.species === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
+    </label>
+    <label>Breed <input name="breed" value="<%= values.breed || '' %>" maxlength="60"></label>
+    <label>Age (months) <input type="number" name="age_months" value="<%= values.age_months ?? '' %>" min="0" max="360" required></label>
+    <label>Sex
+      <select name="sex"><% SEXES.forEach(function (s) { %><option value="<%= s %>" <%= values.sex === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
+    </label>
+    <% if (pet) { %>
+    <label>Status
+      <select name="status"><% STATUSES.forEach(function (s) { %><option value="<%= s %>" <%= values.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
+    </label>
+    <% } %>
+    <label>Description <textarea name="description" rows="5" minlength="10" maxlength="2000" required><%= values.description || '' %></textarea></label>
+    <label>Photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><small>JPEG, PNG or WebP, up to 2 MB.</small></label>
+    <% if (pet && pet.photo) { %>
+      <label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>
+    <% } %>
+    <button class="btn">Save</button>
+    <a href="/admin" class="btn ghost">Cancel</a>
+  </form>
+</section>
+<%- include('../partials/footer') %>

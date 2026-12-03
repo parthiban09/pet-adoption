@@ -1,0 +1,38 @@
+# Paws & Homes — secure pet adoption app
+
+Node 22.13+ · Express 5 · SQLite (`node:sqlite`) · EJS server-rendered pages.
+
+```bash
+npm install
+npm run seed     # creates admin + sample pets; dev password goes to .dev-admin-credentials
+npm start        # http://localhost:3000
+npm test         # 15 end-to-end security tests
+```
+
+## Features
+- **Visitors:** browse/search adoptable pets.
+- **Users:** register, log in, apply to adopt, track or withdraw applications.
+- **Admins:** add/edit/delete pets with photo upload, approve/reject applications (approving marks the pet adopted and auto-rejects other pending applications), view audit log.
+
+## Security controls
+| Threat | Control |
+|---|---|
+| Password theft | bcrypt (cost 12), min 12 chars, common-password check, 72-byte cap |
+| Brute force | Per-IP rate limit on auth; account lockout after 5 failures for 15 min |
+| User enumeration | Identical login responses + dummy bcrypt compare for unknown emails |
+| Session hijack / fixation | HttpOnly, SameSite=Lax, Secure (prod) cookie; id regenerated on login; 2h idle / 12h absolute timeout; server-side destroy on logout; SQLite session store |
+| CSRF | Per-session synchronizer token on every POST + Origin check; multipart only allowed on upload routes |
+| XSS | EJS auto-escaping everywhere; strict CSP (no inline scripts/styles); uploads served with `sandbox` CSP |
+| SQL injection | Prepared statements only; LIKE wildcards escaped |
+| Broken access control / IDOR | `requireAuth`/`requireAdmin` middleware; ownership in WHERE clauses; role re-read from DB each request |
+| Malicious uploads | 2 MB limit, memory buffer, magic-byte sniffing (JPEG/PNG/WebP), random filenames, written only after CSRF check |
+| Open redirect | `next=` restricted to same-site relative paths |
+| Clickjacking / sniffing / leaks | Helmet: `frame-ancestors 'none'`, nosniff, Referrer-Policy, Permissions-Policy, no `X-Powered-By`, `Cache-Control: no-store` |
+| Info disclosure | Generic 500 page, no stack traces |
+| Accountability | Audit log of logins, failures, lockouts, and all admin actions |
+
+## Production checklist
+1. `NODE_ENV=production`, a random `SESSION_SECRET` (≥32 chars), `ADMIN_PASSWORD` set before seeding.
+2. Serve over HTTPS behind a reverse proxy; set `TRUST_PROXY=1` so secure cookies and rate limits see real client IPs.
+3. Back up `data/` (database + uploads); keep `.env` and `data/` out of version control.
+4. Run `npm audit` regularly.

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> · Paws &amp; Homes</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/pets">🐾 Paws &amp; Homes</a>
+  <nav>
+    <a href="/pets">Adopt</a>
+    <% if (locals.user) { %>
+      <a href="/applications">My applications</a>
+      <% if (user.role === 'admin') { %><a href="/admin">Admin</a><% } %>
+      <span class="who"><%= user.name %></span>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="_csrf" value="<%= csrf() %>">
+        <button class="link">Log out</button>
+      </form>
+    <% } else { %>
+      <a href="/login">Log in</a>
+      <a class="btn small" href="/register">Sign up</a>
+    <% } %>
+  </nav>
+</header>
+<main>
+<% if (locals.flash) { %><div class="flash <%= flash.type %>" role="status"><%= flash.msg %></div><% } %>
