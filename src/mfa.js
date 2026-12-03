@@ -12,8 +12,9 @@ const config = require('./config');
 function loadKey() {
   const fromEnv = process.env.APP_ENCRYPTION_KEY;
   if (fromEnv) {
-    if (!/^[0-9a-f]{64}$/i.test(fromEnv)) throw new Error('APP_ENCRYPTION_KEY must be 64 hex characters (32 bytes).');
-    return Buffer.from(fromEnv, 'hex');
+    // Any high-entropy string of 32+ chars (hex or base64, e.g. Render's generated values) -> 256-bit key.
+    if (fromEnv.length < 32) throw new Error('APP_ENCRYPTION_KEY must be at least 32 random characters.');
+    return crypto.createHash('sha256').update(fromEnv).digest();
   }
   if (config.isProd) throw new Error('APP_ENCRYPTION_KEY must be set in production.');
   // Development: generate once and keep next to the database (git-ignored, owner-only).

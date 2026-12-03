@@ -21,6 +21,19 @@ function createApp() {
   app.locals.asset = require('./assets').asset;
 
   // Security headers: strict CSP (no inline scripts/styles), clickjacking, MIME sniffing, HSTS, etc.
+  // Health check for the hosting platform (no session, no redirect).
+  app.get('/healthz', (req, res) => res.type('text').send('ok'));
+
+  // HTTPS only: behind Render/any TLS proxy, req.secure comes from X-Forwarded-Proto.
+  if (config.forceHttps) {
+    if (!config.trustProxy) throw new Error('Set TRUST_PROXY=1 when running behind an HTTPS proxy in production.');
+    app.use((req, res, next) => {
+      if (req.secure) return next();
+      if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(403).type('text').send('HTTPS required.');
+      res.redirect(308, `https://${req.hostname}${req.originalUrl}`);
+    });
+  }
+
   app.use(
     helmet({
       contentSecurityPolicy: {

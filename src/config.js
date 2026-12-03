@@ -21,6 +21,8 @@ module.exports = Object.freeze({
   sessionSecret,
   // Set when running behind a reverse proxy / load balancer that terminates TLS.
   trustProxy: process.env.TRUST_PROXY === '1',
+  // In production every plain-HTTP request is redirected to HTTPS (set FORCE_HTTPS=0 only for local prod testing).
+  forceHttps: isProd && process.env.FORCE_HTTPS !== '0',
   dbPath: process.env.DB_PATH || path.join(root, 'data', 'app.db'),
   uploadsDir: process.env.UPLOADS_DIR || path.join(root, 'data', 'uploads'),
   bcryptCost: int(process.env.BCRYPT_COST, 12),

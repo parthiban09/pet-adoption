@@ -1,0 +1,34 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Render terminates TLS and serves the app at https://<name>.onrender.com with a trusted, auto-renewing certificate.
+services:
+  - type: web
+    name: pet-adoption
+    runtime: node
+    plan: free            # free: no persistent disk, data resets on redeploy (see DEPLOY.md)
+    region: frankfurt     # closest Render region to Ireland
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:prod
+    healthCheckPath: /healthz
+    autoDeploy: true      # every push to main redeploys
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false       # Render asks you for this when you create the Blueprint
+      - key: ADMIN_PASSWORD
+        generateValue: true   # read it in Render: Dashboard -> pet-adoption -> Environment
+    # To keep accounts, pets and photos across restarts, switch to a paid plan and uncomment:
+    # plan: starter
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # and add env vars DB_PATH=/var/data/app.db and UPLOADS_DIR=/var/data/uploads

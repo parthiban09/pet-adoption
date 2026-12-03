@@ -5,13 +5,14 @@
   "description": "Secure pet adoption web application (Express + SQLite)",
   "main": "src/index.js",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.13 <23"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "dev": "node --watch --env-file-if-exists=.env src/index.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "start:prod": "node scripts/seed.js && node src/index.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

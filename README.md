@@ -43,6 +43,9 @@ Sample photos are free Unsplash images; see `seed-photos/CREDITS.md`.
 | Info disclosure | Generic 500 page, no stack traces |
 | Accountability | Audit log of logins, failures, lockouts, and all admin actions |
 
+## Deploy with HTTPS
+See **[DEPLOY.md](DEPLOY.md)**: one-click Render Blueprint (`render.yaml`) with a trusted HTTPS certificate, HTTP→HTTPS redirect, HSTS and Secure cookies.
+
 ## Production checklist
 1. `NODE_ENV=production`, a random `SESSION_SECRET` (≥32 chars), a random `APP_ENCRYPTION_KEY` (64 hex), `ADMIN_PASSWORD` set before seeding.
 2. Serve over HTTPS behind a reverse proxy; set `TRUST_PROXY=1` so secure cookies and rate limits see real client IPs.
