@@ -15,11 +15,50 @@ process.env.AUTH_RATE_LIMIT = '1000';
 const bcrypt = require('bcryptjs');
 const { db } = require('../src/db');
 const { createApp } = require('../src/app');
+const mfa = require('../src/mfa');
 
 let server;
 let base;
-const ADMIN = { email: 'admin@test.test', password: 'admin-test-pass-123' };
+const ADMIN = { email: 'admin@test.test', password: 'admin-test-pass-123', secret: mfa.generateSecret() };
 let petId;
+
+/* ---------- Tiny valid images for upload tests ---------- */
+const zlib = require('node:zlib');
+function crc32(buf) {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+// 1x1 PNG, optionally with a text chunk carrying "location" metadata.
+function makePng(meta) {
+  const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
+  const idat = zlib.deflateSync(Buffer.from([0, 0x3c, 0x8c, 0x5c]));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', ihdr),
+    ...(meta ? [pngChunk('tEXt', Buffer.from(`Comment\0${meta}`, 'latin1'))] : []),
+    pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+// Minimal JPEG structure with an EXIF (APP1) segment and a comment, around a tiny scan.
+function makeJpegWithExif(meta) {
+  const seg = (marker, data) => { const h = Buffer.from([0xff, marker, 0, 0]); h.writeUInt16BE(data.length + 2, 2); return Buffer.concat([h, data]); };
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    seg(0xe0, Buffer.from('JFIF\0\x01\x01\0\0\x01\0\x01\0\0', 'latin1')),
+    seg(0xe1, Buffer.from(`Exif\0\0${meta}`, 'latin1')),
+    seg(0xfe, Buffer.from(`camera ${meta}`, 'latin1')),
+    seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.from([0x12, 0x34]), Buffer.from([0xff, 0xd9]),
+  ]);
+}
 
 class Client {
   constructor() {
@@ -58,14 +97,24 @@ class Client {
   async login(email, password) {
     return this.post('/login', { email, password });
   }
+  // Admins must use two-step verification. The replay guard is reset first because several
+  // tests sign the admin in within the same 30-second window.
+  async loginAdmin() {
+    db.prepare('UPDATE users SET totp_last_step = -1 WHERE email = ?').run(ADMIN.email);
+    const r = await this.login(ADMIN.email, ADMIN.password);
+    assert.equal(r.headers.get('location'), '/login/2fa');
+    const done = await this.post('/login/2fa', { code: mfa.hotp(ADMIN.secret, mfa.currentStep()) }, '/login/2fa');
+    assert.equal(done.status, 302);
+    return done;
+  }
   async register(name, email, password = 'correct horse battery') {
     return this.post('/register', { name, email, password, confirm: password }, '/register');
   }
 }
 
 before(async () => {
-  db.prepare("INSERT INTO users (email,name,password_hash,role,created_at) VALUES (?,?,?,'admin',?)").run(
-    ADMIN.email, 'Admin', bcrypt.hashSync(ADMIN.password, 4), Date.now()
+  db.prepare("INSERT INTO users (email,name,password_hash,role,created_at,totp_secret,totp_enabled) VALUES (?,?,?,'admin',?,?,1)").run(
+    ADMIN.email, 'Admin', bcrypt.hashSync(ADMIN.password, 4), Date.now(), mfa.encrypt(ADMIN.secret)
   );
   petId = Number(
     db.prepare("INSERT INTO pets (name,species,breed,age_months,sex,description,created_at) VALUES ('Rex','dog','Lab',12,'male','A very good boy indeed.',?)")
@@ -151,7 +200,7 @@ test('users cannot act on other users\' applications (IDOR)', async () => {
     phone: '+1 555 0100', home_type: 'house', message: '<script>alert(1)</script> I have a big yard and lots of love.',
   }, `/pets/${petId}`);
   assert.equal(apply.status, 302);
-  const appId = db.prepare("SELECT id FROM applications WHERE message LIKE '<script>%'").get().id;
+  const appId = db.prepare("SELECT a.id FROM applications a JOIN users u ON u.id = a.user_id WHERE u.email = 'carol@test.test'").get().id;
 
   const dave = new Client();
   await dave.register('Dave', 'dave@test.test');
@@ -162,7 +211,7 @@ test('users cannot act on other users\' applications (IDOR)', async () => {
 
 test('user-supplied content is HTML-escaped (XSS)', async () => {
   const admin = new Client();
-  assert.equal((await admin.login(ADMIN.email, ADMIN.password)).status, 302);
+  await admin.loginAdmin();
   const res = await admin.get('/admin/applications');
   assert.equal(res.status, 200);
   assert.ok(!res.text_.includes('<script>alert(1)</script>'));
@@ -220,7 +269,7 @@ test('open redirect via next= is blocked', async () => {
 
 test('upload rejects non-image content disguised as PNG', async () => {
   const admin = new Client();
-  await admin.login(ADMIN.email, ADMIN.password);
+  await admin.loginAdmin();
   const _csrf = await admin.csrf('/admin/pets/new');
   const fd = new FormData();
   for (const [k, v] of Object.entries({
@@ -238,7 +287,7 @@ test('upload rejects non-image content disguised as PNG', async () => {
 
 test('multipart without CSRF token is rejected; multipart on other routes is refused', async () => {
   const admin = new Client();
-  await admin.login(ADMIN.email, ADMIN.password);
+  await admin.loginAdmin();
   const fd = new FormData();
   fd.append('name', 'NoToken');
   assert.equal((await admin.req('POST', '/admin/pets', { body: fd })).status, 403);
@@ -247,7 +296,7 @@ test('multipart without CSRF token is rejected; multipart on other routes is ref
 
 test('logout destroys the session server-side', async () => {
   const c = new Client();
-  await c.login(ADMIN.email, ADMIN.password);
+  await c.loginAdmin();
   const sid = c.cookies.get('pa.sid');
   await c.post('/logout', {}, '/pets');
   const replay = new Client();
@@ -257,7 +306,7 @@ test('logout destroys the session server-side', async () => {
 
 test('admin can create a pet with the full profile form and a real image', async () => {
   const admin = new Client();
-  await admin.login(ADMIN.email, ADMIN.password);
+  await admin.loginAdmin();
   const _csrf = await admin.csrf('/admin/pets/new');
   const fd = new FormData();
   const fields = {
@@ -269,8 +318,7 @@ test('admin can create a pet with the full profile form and a real image', async
     location: 'Dublin shelter', arrival_date: '2026-11-01',
   };
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
-  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
-  fd.append('photo', new Blob([png], { type: 'image/png' }), 'daisy.png');
+  fd.append('photo', new Blob([makePng()], { type: 'image/png' }), 'daisy.png');
   const res = await admin.req('POST', '/admin/pets', { body: fd });
   assert.equal(res.status, 302, res.text_.match(/<li>(.*?)<\/li>/g)?.join(' '));
   const pet = db.prepare("SELECT * FROM pets WHERE name = 'Daisy'").get();
@@ -281,7 +329,6 @@ test('admin can create a pet with the full profile form and a real image', async
 });
 
 /* ---------- Account security ---------- */
-const mfa = require('../src/mfa');
 
 test('changing password requires the current one and signs out other devices', async () => {
   const laptop = new Client();
@@ -369,4 +416,195 @@ test('2FA step locks out after 5 wrong codes and cannot be skipped by visiting /
 test('static asset URLs are content-hashed so browsers never use a stale stylesheet', async () => {
   const res = await new Client().get('/login');
   assert.match(res.text_, /href="\/static\/style\.css\?v=[0-9a-f]{10}"/);
+});
+
+/* ---------- Additional hardening ---------- */
+
+function petForm(_csrf, name) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries({
+    _csrf, name, species: 'cat', age_months: '8', sex: 'female', size: 'small', energy: 'low',
+    good_with_kids: 'yes', good_with_dogs: 'unknown', good_with_cats: 'yes', adoption_fee: '60',
+    description: 'A calm and friendly young cat looking for a quiet home.',
+  }))
+    fd.append(k, v);
+  return fd;
+}
+
+test('administrators without two-step verification are sent to set it up and cannot change data', async () => {
+  db.prepare("INSERT INTO users (email,name,password_hash,role,created_at) VALUES ('admin2@test.test','Admin Two',?,'admin',?)")
+    .run(bcrypt.hashSync(ADMIN.password, 4), Date.now());
+  const c = new Client();
+  assert.equal((await c.login('admin2@test.test', ADMIN.password)).status, 302);
+  const res = await c.get('/admin');
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/account/2fa/setup');
+  const del = await c.post(`/admin/pets/${petId}/delete`, {}, '/account');
+  assert.equal(del.status, 403);
+  assert.ok(db.prepare('SELECT id FROM pets WHERE id = ?').get(petId), 'pet must not be deleted');
+});
+
+test('applicant phone and message are encrypted at rest and bound to their row', async () => {
+  const c = new Client();
+  await c.register('Kim', 'kim@test.test');
+  const res = await c.post(`/pets/${petId}/apply`, {
+    phone: '+353 87 765 4321', home_type: 'apartment', message: 'Quiet flat near the park, I work from home most days.',
+  }, `/pets/${petId}`);
+  assert.equal(res.status, 302);
+  const row = db.prepare("SELECT a.* FROM applications a JOIN users u ON u.id = a.user_id WHERE u.email = 'kim@test.test'").get();
+  assert.ok(!row.phone.includes('765') && row.phone.startsWith('v1:'), 'phone must be ciphertext');
+  assert.ok(!row.message.includes('park') && row.message.startsWith('v1:'), 'message must be ciphertext');
+  assert.match((await c.get('/applications')).text_, /Quiet flat near the park/, 'owner still sees the plain text');
+
+  // Copying the ciphertext into another applicant's row must not reveal it there.
+  const other = db.prepare("SELECT a.id FROM applications a JOIN users u ON u.id = a.user_id WHERE u.email = 'carol@test.test'").get();
+  const original = db.prepare('SELECT message FROM applications WHERE id = ?').get(other.id).message;
+  db.prepare('UPDATE applications SET message = ? WHERE id = ?').run(row.message, other.id);
+  const admin = new Client();
+  await admin.loginAdmin();
+  const page = (await admin.get('/admin/applications')).text_;
+  assert.match(page, /unreadable: data was altered/);
+  db.prepare('UPDATE applications SET message = ? WHERE id = ?').run(original, other.id);
+});
+
+test('audit log is hash-chained: editing or deleting an entry is detected', async () => {
+  const admin = new Client();
+  await admin.loginAdmin();
+  assert.match((await admin.get('/admin/audit')).text_, /Integrity check passed/);
+
+  const victim = db.prepare("SELECT id, detail FROM audit_log WHERE action = 'auth.login_failed' ORDER BY id LIMIT 1").get();
+  db.prepare("UPDATE audit_log SET detail = 'nothing to see' WHERE id = ?").run(victim.id);
+  const tampered = await admin.get('/admin/audit');
+  assert.match(tampered.text_, new RegExp(`Integrity check FAILED at entry #${victim.id}`));
+  db.prepare('UPDATE audit_log SET detail = ? WHERE id = ?').run(victim.detail, victim.id);
+  assert.match((await admin.get('/admin/audit')).text_, /Integrity check passed/);
+
+  const { verify } = require('../src/audit');
+  const mid = db.prepare('SELECT * FROM audit_log ORDER BY id LIMIT 1 OFFSET 2').get();
+  db.prepare('DELETE FROM audit_log WHERE id = ?').run(mid.id);
+  assert.equal(verify().ok, false, 'a deleted entry breaks the chain');
+  db.prepare('INSERT INTO audit_log (id,user_id,action,detail,ip,created_at,hash) VALUES (?,?,?,?,?,?,?)')
+    .run(mid.id, mid.user_id, mid.action, mid.detail, mid.ip, mid.created_at, mid.hash);
+  assert.equal(verify().ok, true);
+});
+
+test('uploaded photos are stripped of EXIF / text metadata (e.g. GPS location)', async () => {
+  const admin = new Client();
+  await admin.loginAdmin();
+  for (const [file, type, data] of [
+    ['p.png', 'image/png', makePng('GPS 53.3498N 6.2603W')],
+    ['j.jpg', 'image/jpeg', makeJpegWithExif('GPS 53.3498N 6.2603W')],
+  ]) {
+    const fd = petForm(await admin.csrf('/admin/pets/new'), `Meta ${file}`);
+    fd.append('photo', new Blob([data], { type }), file);
+    const res = await admin.req('POST', '/admin/pets', { body: fd });
+    assert.equal(res.status, 302, res.text_.match(/<li>(.*?)<\/li>/g)?.join(' '));
+    const { photo } = db.prepare('SELECT photo FROM pets WHERE name = ?').get(`Meta ${file}`);
+    const stored = fs.readFileSync(path.join(process.env.UPLOADS_DIR, photo));
+    assert.ok(data.includes('53.3498N'), 'test file carries metadata');
+    assert.ok(!stored.includes('53.3498N'), `${file}: location metadata must be removed`);
+    assert.ok(stored.length < data.length);
+  }
+});
+
+test('sessions expire after 30 minutes idle and die when the password changes', async () => {
+  const c = new Client();
+  const res = await c.register('Lena', 'lena@test.test');
+  const cookie = res.headers.getSetCookie().find((x) => x.startsWith('pa.sid='));
+  const expires = new Date(/Expires=([^;]+)/.exec(cookie)[1]).getTime();
+  assert.ok(Math.abs(expires - Date.now() - 30 * 60 * 1000) < 60 * 1000, 'cookie lives about 30 minutes');
+
+  // Simulate a stolen cookie the "sign out other devices" step missed: bump the change time directly.
+  assert.equal((await c.get('/account')).status, 200);
+  db.prepare("UPDATE users SET password_changed_at = ? WHERE email = 'lena@test.test'").run(Date.now() + 1000);
+  assert.equal((await c.get('/account')).status, 302, 'old session rejected');
+});
+
+test('members can delete their own account; it needs the password and removes their data', async () => {
+  const c = new Client();
+  await c.register('Mia', 'mia@test.test');
+  await c.post(`/pets/${petId}/apply`, { phone: '+353 1 234 5678', home_type: 'house', message: 'Big garden and two kids who love dogs.' }, `/pets/${petId}`);
+  const id = db.prepare("SELECT id FROM users WHERE email = 'mia@test.test'").get().id;
+  const other = new Client();
+  await other.login('mia@test.test', 'correct horse battery');
+
+  const wrong = await c.post('/account/delete', { current_password: 'nope nope nope', confirm_delete: '1' }, '/account');
+  assert.equal(wrong.status, 400);
+  assert.ok(db.prepare('SELECT id FROM users WHERE id = ?').get(id));
+
+  const ok = await c.post('/account/delete', { current_password: 'correct horse battery', confirm_delete: '1' }, '/account');
+  assert.equal(ok.headers.get('location'), '/login');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE id = ?').get(id).n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM applications WHERE user_id = ?').get(id).n, 0);
+  assert.equal((await other.get('/account')).status, 302, 'other devices are signed out');
+  assert.equal((await new Client().login('mia@test.test', 'correct horse battery')).status, 401);
+  const log = db.prepare("SELECT user_id, detail FROM audit_log WHERE action = 'account.deleted' ORDER BY id DESC").get();
+  assert.ok(!log.detail.includes('mia'), 'no email kept in the log');
+
+  const admin = new Client();
+  await admin.loginAdmin();
+  const adminTry = await admin.post('/account/delete', { current_password: ADMIN.password, confirm_delete: '1' }, '/account');
+  assert.equal(adminTry.status, 403);
+});
+
+test('a member can have at most 3 applications waiting for a decision', async () => {
+  const ids = ['Ace', 'Bo', 'Cy', 'Dot'].map((n) => Number(db.prepare(
+    "INSERT INTO pets (name,species,breed,age_months,sex,description,created_at) VALUES (?,'dog','Mix',24,'male','Friendly dog looking for a home.',?)"
+  ).run(n, Date.now()).lastInsertRowid));
+  const c = new Client();
+  await c.register('Nora', 'nora@test.test');
+  const form = { phone: '+353 1 555 0000', home_type: 'house', message: 'Experienced owner with a fenced garden.' };
+  for (const id of ids.slice(0, 3)) assert.equal((await c.post(`/pets/${id}/apply`, form, `/pets/${id}`)).status, 302);
+  const fourth = await c.post(`/pets/${ids[3]}/apply`, form, `/pets/${ids[3]}`);
+  assert.equal(fourth.status, 429);
+  assert.match(fourth.text_, /at most 3 applications/);
+});
+
+test('security.txt is published and browser hardening headers are present', async () => {
+  const txt = await new Client().get('/.well-known/security.txt');
+  assert.equal(txt.status, 200);
+  assert.match(txt.text_, /^Contact: https?:\/\//m);
+  assert.match(txt.text_, /^Expires: \d{4}-\d\d-\d\dT/m);
+  const res = await new Client().get('/login');
+  assert.match(res.headers.get('content-security-policy'), /require-trusted-types-for 'script'/);
+  assert.equal(res.headers.get('cross-origin-embedder-policy'), 'require-corp');
+  assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
+});
+
+test('mass assignment: a role field sent at sign-up is ignored', async () => {
+  const c = new Client();
+  const _csrf = await c.csrf('/register');
+  await c.req('POST', '/register', { form: {
+    _csrf, name: 'Oscar', email: 'oscar@test.test', password: 'correct horse battery', confirm: 'correct horse battery', role: 'admin',
+  } });
+  assert.equal(db.prepare("SELECT role FROM users WHERE email = 'oscar@test.test'").get().role, 'user');
+  assert.equal((await c.get('/admin')).status, 403);
+});
+
+test('logout only works by POST: a GET link cannot sign people out', async () => {
+  const c = new Client();
+  await c.register('Pia', 'pia@test.test');
+  assert.equal((await c.get('/logout')).status, 404);
+  assert.equal((await c.get('/account')).status, 200, 'still signed in');
+});
+
+test('an application cannot be decided twice (invalid state change returns 409)', async () => {
+  const c = new Client();
+  await c.register('Quinn', 'quinn@test.test');
+  const pid = Number(db.prepare(
+    "INSERT INTO pets (name,species,breed,age_months,sex,description,created_at) VALUES ('Zed','dog','Mix',30,'male','Gentle older dog for a calm home.',?)"
+  ).run(Date.now()).lastInsertRowid);
+  await c.post(`/pets/${pid}/apply`, { phone: '+353 1 222 3333', home_type: 'farm', message: 'Lots of space on our farm and time to train.' }, `/pets/${pid}`);
+  const appId = db.prepare('SELECT id FROM applications WHERE pet_id = ?').get(pid).id;
+  const admin = new Client();
+  await admin.loginAdmin();
+  assert.equal((await admin.post(`/admin/applications/${appId}/decide`, { decision: 'reject' }, '/admin/applications')).status, 302);
+  assert.equal((await admin.post(`/admin/applications/${appId}/decide`, { decision: 'approve' }, '/admin/applications')).status, 409);
+  assert.equal(db.prepare('SELECT status FROM applications WHERE id = ?').get(appId).status, 'rejected');
+});
+
+test('passwords containing the email name are refused', async () => {
+  const res = await new Client().register('Rosa', 'rosalind@test.test', 'rosalind-secure-pass');
+  assert.equal(res.status, 400);
+  assert.match(res.text_, /must not contain your email name/);
 });

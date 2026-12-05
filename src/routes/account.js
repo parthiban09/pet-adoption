@@ -3,9 +3,9 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const QRCode = require('qrcode');
 const config = require('../config');
-const { db } = require('../db');
+const { db, transaction } = require('../db');
 const mfa = require('../mfa');
-const { httpError, requireAuth, flash, audit, Form } = require('../security');
+const { SESSION_COOKIE, httpError, requireAuth, flash, audit, Form } = require('../security');
 const { passwordErrors } = require('./auth');
 
 const router = express.Router();
@@ -19,6 +19,8 @@ const q = {
   disable2fa: db.prepare("UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_last_step = -1, recovery_codes = '[]' WHERE id = ?"),
   setRecovery: db.prepare('UPDATE users SET recovery_codes = ? WHERE id = ?'),
   setLastStep: db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?'),
+  deleteUser: db.prepare("DELETE FROM users WHERE id = ? AND role = 'user'"),
+  deleteSessions: db.prepare("DELETE FROM sessions WHERE json_extract(sess, '$.userId') = ?"),
   activity: db.prepare(`
     SELECT action, ip, created_at FROM audit_log
     WHERE user_id = ? AND (action LIKE 'auth.%' OR action LIKE 'account.%')
@@ -43,8 +45,9 @@ const ACTIVITY_LABELS = {
   'account.recovery_regenerated': 'New recovery codes generated',
   'account.sessions_revoked': 'Signed out of other devices',
   'account.profile_updated': 'Profile updated',
+  'account.delete_failed': 'Failed attempt to delete the account',
 };
-const RISKY = new Set(['auth.login_failed', 'auth.mfa_failed', 'auth.lockout']);
+const RISKY = new Set(['auth.login_failed', 'auth.mfa_failed', 'auth.lockout', 'account.delete_failed']);
 
 function renderAccount(req, res, { errors = {}, status = 200 } = {}) {
   const u = q.user.get(req.user.id);
@@ -170,6 +173,31 @@ router.post('/2fa/recovery', async (req, res) => {
   q.setRecovery.run(JSON.stringify(hashes), u.id);
   audit(req, 'account.recovery_regenerated');
   res.render('account/recovery-codes', { title: 'Your new recovery codes', codes, fresh: false });
+});
+
+/* ---------- Right to erasure (GDPR Art. 17) ---------- */
+
+router.post('/delete', async (req, res) => {
+  const u = q.user.get(req.user.id);
+  if (u.role !== 'user') throw httpError(403, 'Administrator accounts cannot be deleted here.');
+  const errors = [];
+  if (req.body.confirm_delete !== '1') errors.push('Tick the box to confirm.');
+  else if (!(await checkPassword(req))) errors.push('Your current password is incorrect.');
+  else if (u.totp_enabled && !(await verifySecondFactor(u, req.body.code))) errors.push('That verification code is not valid.');
+  if (errors.length) {
+    audit(req, 'account.delete_failed');
+    return renderAccount(req, res, { errors: { delete: errors }, status: 400 });
+  }
+
+  transaction(() => {
+    q.deleteUser.run(u.id); // applications are removed by ON DELETE CASCADE
+    q.deleteSessions.run(u.id);
+  });
+  audit(req, 'account.deleted', `user=${u.id}`, null); // no name or email kept
+  await new Promise((resolve) => req.session.regenerate(() => resolve()));
+  flash(req, 'success', 'Your account and applications have been deleted.');
+  res.clearCookie(SESSION_COOKIE);
+  res.redirect('/login');
 });
 
 module.exports = router;

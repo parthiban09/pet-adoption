@@ -71,7 +71,7 @@ function globalCsrf(req, res, next) {
 
 /* ---------- Session / user loading ---------- */
 
-const findUser = db.prepare('SELECT id, email, name, role FROM users WHERE id = ?');
+const findUser = db.prepare('SELECT id, email, name, role, totp_enabled, password_changed_at FROM users WHERE id = ?');
 
 function loadUser(req, res, next) {
   req.user = null;
@@ -89,6 +89,14 @@ function loadUser(req, res, next) {
     }
     // Re-read from DB each request so role changes / deletions apply immediately.
     const user = findUser.get(s.userId);
+    // A session that began before the latest password change is dead, even if it was missed when
+    // other sessions were revoked (defence in depth for stolen cookies).
+    if (user && user.password_changed_at && (s.authAt || 0) < user.password_changed_at) {
+      return s.destroy(() => {
+        res.clearCookie(SESSION_COOKIE);
+        res.redirect('/login');
+      });
+    }
     if (user) {
       req.user = user;
       res.locals.user = user;
@@ -134,6 +142,12 @@ function requireLoginForSite(req, res, next) {
 function requireAdmin(req, res, next) {
   if (!req.user) return requireAuth(req, res, next);
   if (req.user.role !== 'admin') return next(httpError(403, 'You do not have permission to view this page.'));
+  // Administrators can see every applicant's personal data, so a password alone is not enough.
+  if (!req.user.totp_enabled) {
+    if (req.method !== 'GET') return next(httpError(403, 'Administrators must turn on two-step verification first.'));
+    flash(req, 'warning', 'Administrators must turn on two-step verification before using the admin area.');
+    return res.redirect('/account/2fa/setup');
+  }
   next();
 }
 
@@ -147,11 +161,9 @@ function safeRedirectPath(value, fallback = '/pets') {
 
 /* ---------- Audit log ---------- */
 
-const insertAudit = db.prepare(
-  'INSERT INTO audit_log (user_id, action, detail, ip, created_at) VALUES (?, ?, ?, ?, ?)'
-);
+const auditChain = require('./audit');
 function audit(req, action, detail = '', userId = req.user?.id ?? null) {
-  insertAudit.run(userId, action, String(detail).slice(0, 500), req.ip ?? null, Date.now());
+  auditChain.record(userId, action, String(detail).slice(0, 500), req.ip ?? null);
 }
 
 /* ---------- Input validation ---------- */

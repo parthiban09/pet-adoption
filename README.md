@@ -8,7 +8,7 @@ Node 22.13+ · Express 5 · SQLite (`node:sqlite`) · EJS server-rendered pages.
 npm install
 npm run seed     # creates admin + 9 sample pets with photos; dev password goes to .dev-admin-credentials
 npm start        # http://localhost:3000
-npm test         # 21 end-to-end security tests
+npm test         # 33 end-to-end security tests
 ```
 
 Already ran an older version? Replace the old sample pets with the new detailed ones (this deletes existing pets and their applications):
@@ -28,12 +28,12 @@ Sample photos are free Unsplash images; see `seed-photos/CREDITS.md`.
 ## Security controls
 | Threat | Control |
 |---|---|
-| Password theft | bcrypt (cost 12), min 12 chars, common-password check, 72-byte cap |
+| Password theft | bcrypt (cost 12), min 12 chars, common-password block-list, must not contain the email name, 72-byte cap |
 | Brute force | Per-IP rate limit on auth; account lockout after 5 failures for 15 min; 2FA step resets after 5 wrong codes |
 | Stolen password | Optional TOTP two-step verification (RFC 6238), replay-protected; secrets AES-256-GCM encrypted at rest; recovery codes stored as SHA-256 hashes, single-use |
 | Compromised device | Password change and "sign out other devices" revoke all other sessions server-side |
 | User enumeration | Identical login responses + dummy bcrypt compare for unknown emails |
-| Session hijack / fixation | HttpOnly, SameSite=Lax, Secure (prod) cookie; id regenerated on login; 2h idle / 12h absolute timeout; server-side destroy on logout; SQLite session store |
+| Session hijack / fixation | HttpOnly, SameSite=Lax, Secure (prod) cookie; id regenerated on login; 30 min idle / 8 h absolute timeout; sessions issued before a password change are rejected; server-side destroy on logout; SQLite session store |
 | CSRF | Per-session synchronizer token on every POST + Origin check; multipart only allowed on upload routes |
 | XSS | EJS auto-escaping everywhere; strict CSP (no inline scripts/styles); uploads served with `sandbox` CSP |
 | SQL injection | Prepared statements only; LIKE wildcards escaped |
@@ -43,7 +43,15 @@ Sample photos are free Unsplash images; see `seed-photos/CREDITS.md`.
 | Stale/cached assets | Content-hashed static URLs (`style.css?v=…`) so browsers always load the current CSS/JS |
 | Clickjacking / sniffing / leaks | Helmet: `frame-ancestors 'none'`, nosniff, Referrer-Policy, Permissions-Policy, no `X-Powered-By`, `Cache-Control: no-store` |
 | Info disclosure | Generic 500 page, no stack traces |
-| Accountability | Audit log of logins, failures, lockouts, and all admin actions |
+| Admin account takeover | Two-step verification is compulsory for administrators: no admin page or action works until it is on |
+| Database theft / leaked backup | Applicants' phone numbers and messages encrypted with AES-256-GCM (HKDF sub-key, row-bound AAD); TOTP secrets encrypted; passwords bcrypt; recovery codes hashed |
+| Log tampering | Audit log is an HMAC chain (key outside the DB); the audit page verifies it and flags the first altered or missing entry |
+| Location leaks in photos | EXIF / XMP / text chunks (GPS, camera serial) stripped from JPEG, PNG and WebP before saving; malformed files rejected |
+| DOM-based XSS | CSP `require-trusted-types-for 'script'` with no policies allowed, plus COEP/COOP/CORP isolation |
+| Application spam | At most 3 applications waiting for a decision per member |
+| Right to erasure | Members can delete their account (password + 2FA code); applications removed, sessions ended, log keeps no name or email |
+| Vulnerability reporting | `/.well-known/security.txt` (RFC 9116) |
+| Accountability | Audit log of logins, failures, lockouts, deletions and all admin actions |
 
 ## Deploy with HTTPS
 See **[DEPLOY.md](DEPLOY.md)**: one-click Render Blueprint (`render.yaml`) with a trusted HTTPS certificate, HTTP→HTTPS redirect, HSTS and Secure cookies.

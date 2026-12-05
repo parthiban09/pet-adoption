@@ -50,12 +50,99 @@ function sniffImage(buf) {
   return null;
 }
 
+
+/* ---------- Metadata removal ----------
+ * Phone photos carry EXIF data: GPS coordinates of the foster home, device serial numbers, dates.
+ * These functions rebuild the file keeping only what is needed to display the picture, and they
+ * double as a structural check: anything that does not parse cleanly is rejected. */
+
+// Drop APP1 (EXIF, XMP), the other application segments and comments. Keep only the colour
+// profile (APP2 "ICC_PROFILE") and Adobe's APP14, which decoders need to show colours correctly.
+function jpegDrop(marker, seg) {
+  if (marker === 0xfe) return true;
+  if (marker < 0xe1 || marker > 0xef) return false;
+  const id = seg.subarray(4, 16).toString('latin1');
+  if (marker === 0xe2 && id.startsWith('ICC_PROFILE')) return false;
+  if (marker === 0xee && id.startsWith('Adobe')) return false;
+  return true;
+}
+
+function stripJpeg(buf) {
+  const out = [buf.subarray(0, 2)]; // SOI
+  let i = 2;
+  while (i + 4 <= buf.length) {
+    if (buf[i] !== 0xff) return null;
+    const marker = buf[i + 1];
+    if (marker === 0xff) { i += 1; continue; } // fill byte
+    if (marker === 0xd9) { out.push(buf.subarray(i, i + 2)); return Buffer.concat(out); } // EOI
+    const len = buf.readUInt16BE(i + 2);
+    if (len < 2 || i + 2 + len > buf.length) return null;
+    if (marker === 0xda) { out.push(buf.subarray(i)); return Buffer.concat(out); } // SOS: image data to the end
+    const seg = buf.subarray(i, i + 2 + len);
+    if (!jpegDrop(marker, seg)) out.push(seg);
+    i += 2 + len;
+  }
+  return null;
+}
+
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'pHYs', 'bKGD', 'acTL', 'fcTL', 'fdAT']);
+
+function stripPng(buf) {
+  const out = [PNG_SIG];
+  let i = 8;
+  let sawEnd = false;
+  while (i + 12 <= buf.length) {
+    const len = buf.readUInt32BE(i);
+    const type = buf.subarray(i + 4, i + 8).toString('latin1');
+    if (!/^[A-Za-z]{4}$/.test(type) || i + 12 + len > buf.length) return null;
+    if (PNG_KEEP.has(type)) out.push(buf.subarray(i, i + 12 + len));
+    i += 12 + len;
+    if (type === 'IEND') { sawEnd = true; break; }
+  }
+  return sawEnd ? Buffer.concat(out) : null;
+}
+
+function stripWebp(buf) {
+  const chunks = [];
+  let i = 12;
+  while (i + 8 <= buf.length) {
+    const type = buf.subarray(i, i + 4).toString('latin1');
+    const len = buf.readUInt32LE(i + 4);
+    const padded = len + (len & 1);
+    if (i + 8 + len > buf.length) return null;
+    if (type !== 'EXIF' && type !== 'XMP ') chunks.push(Buffer.from(buf.subarray(i, i + 8 + padded)));
+    i += 8 + padded;
+  }
+  if (!chunks.length) return null;
+  const vp8x = chunks.find((c) => c.subarray(0, 4).toString('latin1') === 'VP8X');
+  if (vp8x) vp8x[8] &= ~(0x08 | 0x04); // clear the "has EXIF" and "has XMP" flags
+  const body = Buffer.concat(chunks);
+  const header = Buffer.alloc(12);
+  header.write('RIFF', 0, 'latin1');
+  header.writeUInt32LE(body.length + 4, 4);
+  header.write('WEBP', 8, 'latin1');
+  return Buffer.concat([header, body]);
+}
+
+function stripMetadata(buf, ext) {
+  try {
+    if (ext === 'jpg') return stripJpeg(buf);
+    if (ext === 'png') return stripPng(buf);
+    if (ext === 'webp') return stripWebp(buf);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /** Returns { name } on success or { error } if the content is not an allowed image. */
 function savePhoto(file) {
   const ext = sniffImage(file.buffer);
   if (!ext) return { error: 'Photo content is not a valid JPEG, PNG or WebP image.' };
+  const clean = stripMetadata(file.buffer, ext);
+  if (!clean) return { error: 'Photo file is damaged or not a well-formed image.' };
   const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(config.uploadsDir, name), file.buffer, { flag: 'wx', mode: 0o644 });
+  fs.writeFileSync(path.join(config.uploadsDir, name), clean, { flag: 'wx', mode: 0o644 });
   return { name };
 }
 
@@ -64,4 +151,4 @@ function deletePhoto(name) {
   fs.rm(path.join(config.uploadsDir, name), { force: true }, () => {});
 }
 
-module.exports = { parseUpload, savePhoto, deletePhoto, sniffImage };
+module.exports = { parseUpload, savePhoto, deletePhoto, sniffImage, stripMetadata };

@@ -28,7 +28,12 @@ const authLimiter = rateLimit({
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), config.bcryptCost);
 
 const COMMON_PASSWORDS = new Set([
-  'password1234', 'password12345', '123456789012', 'qwertyuiop12', 'iloveyou1234', 'letmein12345', 'adoptapet123',
+  'password1234', 'password12345', 'password123456', '123456789012', '1234567890123', 'qwertyuiop12', 'qwertyuiop123',
+  'iloveyou1234', 'letmein12345', 'adoptapet123', 'welcome12345', 'administrator', 'admin1234567', 'changeme1234',
+  'passw0rd1234', 'p@ssword1234', 'p@ssw0rd1234', 'football1234', 'baseball1234', 'sunshine1234', 'princess1234',
+  'dragon123456', 'monkey123456', 'abcdefghijkl', 'abc123456789', 'aaaaaaaaaaaa', '111111111111', '000000000000',
+  'qwerty123456', 'trustno11234', 'superman1234', 'iloveyou12345', 'pawsandhomes', 'pawsandhomes1', 'petadoption1',
+  'adoptme12345', 'doglover1234', 'catlover1234', 'puppylove123', 'kittycat1234',
 ]);
 
 const q = {
@@ -48,6 +53,8 @@ function passwordErrors(password, confirm, email) {
   else if (COMMON_PASSWORDS.has(password.toLowerCase()) || password.toLowerCase() === email)
     errors.push('That password is too easy to guess.');
   else if (/^(.)\1+$/.test(password)) errors.push('Password cannot be a single repeated character.');
+  else if (typeof email === 'string' && email.split('@')[0].length >= 4 && password.toLowerCase().includes(email.split('@')[0].toLowerCase()))
+    errors.push('Password must not contain your email name.');
   if (password !== confirm) errors.push('Passwords do not match.');
   return errors;
 }

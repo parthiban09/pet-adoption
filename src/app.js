@@ -19,10 +19,19 @@ function createApp() {
   app.set('views', path.join(__dirname, '..', 'views'));
   app.locals.fmt = require('./format');
   app.locals.asset = require('./assets').asset;
+  require('./pii').migratePlaintext(); // encrypt any applications stored by older versions
 
   // Security headers: strict CSP (no inline scripts/styles), clickjacking, MIME sniffing, HSTS, etc.
   // Health check for the hosting platform (no session, no redirect).
   app.get('/healthz', (req, res) => res.type('text').send('ok'));
+
+  // RFC 9116: tells researchers how to report a vulnerability. Public, no session needed.
+  app.get('/.well-known/security.txt', (req, res) => {
+    const expires = new Date(Date.now() + 180 * 24 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    res.type('text').set('Cache-Control', 'no-store').send(
+      `Contact: ${config.securityContact}\nExpires: ${expires}\nPreferred-Languages: en\nPolicy: ${config.securityContact}\n`
+    );
+  });
 
   // HTTPS only: behind Render/any TLS proxy, req.secure comes from X-Forwarded-Proto.
   if (config.forceHttps) {
@@ -49,15 +58,21 @@ function createApp() {
           frameAncestors: ["'none'"],
           objectSrc: ["'none'"],
           baseUri: ["'none'"],
+          manifestSrc: ["'self'"],
+          workerSrc: ["'none'"],
+          // Trusted Types: the browser refuses to feed raw strings into DOM-XSS sinks such as innerHTML.
+          requireTrustedTypesFor: ["'script'"],
+          trustedTypes: ["'none'"],
           ...(config.isProd ? { upgradeInsecureRequests: [] } : {}),
         },
       },
       hsts: config.isProd ? { maxAge: 31536000, includeSubDomains: true } : false,
+      crossOriginEmbedderPolicy: { policy: 'require-corp' },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     })
   );
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
     next();
   });
 

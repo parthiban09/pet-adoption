@@ -26,8 +26,10 @@ module.exports = Object.freeze({
   dbPath: process.env.DB_PATH || path.join(root, 'data', 'app.db'),
   uploadsDir: process.env.UPLOADS_DIR || path.join(root, 'data', 'uploads'),
   bcryptCost: int(process.env.BCRYPT_COST, 12),
-  sessionIdleMs: 2 * 60 * 60 * 1000, // 2h sliding
-  sessionAbsoluteMs: 12 * 60 * 60 * 1000, // 12h hard cap
+  sessionIdleMs: 30 * 60 * 1000, // 30 min sliding
+  sessionAbsoluteMs: 8 * 60 * 60 * 1000, // 8h hard cap: one working day
+  maxPendingApplications: 3, // per member, stops application spam
+  securityContact: process.env.SECURITY_CONTACT || 'https://github.com/parthiban09/pet-adoption/security',
   maxFailedLogins: 5,
   lockoutMs: 15 * 60 * 1000,
   authRateLimit: int(process.env.AUTH_RATE_LIMIT, 20), // per IP / 15 min

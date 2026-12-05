@@ -24,20 +24,40 @@ function loadKey() {
 }
 const KEY = loadKey();
 
-function encrypt(plain) {
+// Separate sub-keys per purpose (HKDF), so a key used for one job never doubles as another.
+const subKey = (label) => Buffer.from(crypto.hkdfSync('sha256', KEY, Buffer.alloc(0), `paws-and-homes/${label}`, 32));
+const PII_KEY = subKey('pii-v1');
+const AUDIT_KEY = subKey('audit-chain-v1');
+
+function sealWith(key, plain, aad) {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  if (aad) cipher.setAAD(Buffer.from(aad));
   const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return ['v1', iv.toString('base64'), cipher.getAuthTag().toString('base64'), data.toString('base64')].join(':');
 }
 
-function decrypt(box) {
+function openWith(key, box, aad) {
   const [v, iv, tag, data] = String(box).split(':');
   if (v !== 'v1') throw new Error('Unknown ciphertext version');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', KEY, Buffer.from(iv, 'base64'));
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
+  if (aad) decipher.setAAD(Buffer.from(aad));
   decipher.setAuthTag(Buffer.from(tag, 'base64'));
   return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
 }
+
+// TOTP secrets.
+const encrypt = (plain) => sealWith(KEY, plain);
+const decrypt = (box) => openWith(KEY, box);
+
+// Personal data columns. The AAD ties each ciphertext to its table, column and row,
+// so a value copied into another row or column fails to decrypt.
+const sealPii = (plain, where) => sealWith(PII_KEY, plain, where);
+const openPii = (box, where) => openWith(PII_KEY, box, where);
+const isSealed = (v) => typeof v === 'string' && /^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]*$/.test(v);
+
+// Keyed hash for the tamper-evident audit chain.
+const auditMac = (data) => crypto.createHmac('sha256', AUDIT_KEY).update(data).digest('hex');
 
 /* ---------- TOTP ---------- */
 
@@ -145,6 +165,6 @@ function useRecoveryCode(storedJson, code) {
 }
 
 module.exports = {
-  encrypt, decrypt, generateSecret, verifyTotp, otpauthUri, hotp, currentStep,
+  encrypt, decrypt, sealPii, openPii, isSealed, auditMac, generateSecret, verifyTotp, otpauthUri, hotp, currentStep,
   generateRecoveryCodes, useRecoveryCode,
 };

@@ -1,12 +1,17 @@
 <%- include('../partials/header') %>
 <a class="back" href="/admin">← Admin</a>
 <h1>Audit log</h1>
-<p class="muted">Most recent 200 security-relevant events.</p>
+<p class="muted">Most recent 200 security-relevant events. Each entry is sealed with a keyed hash of itself and the entry before it.</p>
+<% if (chain.ok) { %>
+  <div class="flash success chain-status" role="status"><strong>Integrity check passed.</strong> All <%= chain.count %> entries are intact and in order.</div>
+<% } else { %>
+  <div class="flash error chain-status" role="alert"><strong>Integrity check FAILED at entry #<%= chain.brokenAt %></strong> (<%= chain.reason %>). The log has been changed outside the application.</div>
+<% } %>
 <div class="table-wrap card flush"><table class="table">
-  <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead>
+  <thead><tr><th>#</th><th>Time</th><th>User</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead>
   <tbody>
   <% entries.forEach(function (e) { %>
-    <tr><td><%= new Date(e.created_at).toLocaleString('en-US') %></td><td><%= e.user_email || '—' %></td><td><code><%= e.action %></code></td><td><%= e.detail %></td><td><%= e.ip %></td></tr>
+    <tr><td><%= e.id %></td><td><%= new Date(e.created_at).toLocaleString('en-US') %></td><td><%= e.user_email || '—' %></td><td><code><%= e.action %></code></td><td><%= e.detail %></td><td><%= e.ip %></td></tr>
   <% }) %>
   </tbody>
 </table></div>

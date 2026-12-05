@@ -62,6 +62,25 @@
         </div>
       <% } %>
     </section>
+
+    <section class="card danger-zone">
+      <h2>Delete account</h2>
+      <% if (account.role === 'admin') { %>
+        <p class="muted small">Administrator accounts cannot be deleted here. Ask another administrator to remove the role first.</p>
+      <% } else { %>
+        <p class="muted small">Permanently removes your account, your applications and your contact details. Your sign-in history is kept without your name or email, as required for security auditing. This cannot be undone.</p>
+        <% if (errors.delete) { %><%- include('../partials/errors', { errors: errors.delete }) %><% } %>
+        <form method="post" action="/account/delete" class="form" data-confirm="Delete your account and all your applications permanently?">
+          <input type="hidden" name="_csrf" value="<%= csrf() %>">
+          <div class="two-col">
+            <label>Current password <input type="password" name="current_password" maxlength="128" required autocomplete="current-password"></label>
+            <% if (account.totp_enabled) { %><label>Authenticator or recovery code <input name="code" maxlength="20" required autocomplete="one-time-code"></label><% } %>
+          </div>
+          <label class="check"><input type="checkbox" name="confirm_delete" value="1" required> I understand this is permanent</label>
+          <button class="btn danger-ghost">Delete my account</button>
+        </form>
+      <% } %>
+    </section>
   </div>
 
   <aside>
@@ -71,7 +90,7 @@
         <li class="yes"><span aria-hidden="true">✓</span><div><strong>Strong password</strong><small>12+ characters, checked against common passwords</small></div></li>
         <li class="<%= account.totp_enabled ? 'yes' : 'warn' %>"><span aria-hidden="true"><%= account.totp_enabled ? '✓' : '!' %></span><div><strong>Two-step verification</strong><small><%= account.totp_enabled ? 'On' : 'Recommended — turn it on above' %></small></div></li>
         <li class="yes"><span aria-hidden="true">✓</span><div><strong>Brute-force protection</strong><small>Locks after 5 wrong passwords</small></div></li>
-        <li class="yes"><span aria-hidden="true">✓</span><div><strong>Auto sign-out</strong><small>After 2 h idle, 12 h maximum</small></div></li>
+        <li class="yes"><span aria-hidden="true">✓</span><div><strong>Auto sign-out</strong><small>After 30 min idle, 8 h maximum</small></div></li>
       </ul>
     </section>
 

@@ -3,6 +3,8 @@ const express = require('express');
 const { db, transaction } = require('../db');
 const { httpError, requireAdmin, verifyCsrf, flash, audit, Form, parseId } = require('../security');
 const { parseUpload, savePhoto, deletePhoto } = require('../upload');
+const { openApplication } = require('../pii');
+const auditChain = require('../audit');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -152,7 +154,7 @@ router.post('/pets/:id/delete', (req, res) => {
 
 router.get('/applications', (req, res) => {
   const status = APP_STATUSES.includes(req.query.status) ? req.query.status : 'pending';
-  res.render('admin/applications', { title: 'Applications', apps: q.apps.all(status), status, APP_STATUSES });
+  res.render('admin/applications', { title: 'Applications', apps: q.apps.all(status).map(openApplication), status, APP_STATUSES });
 });
 
 router.post('/applications/:id/decide', (req, res) => {
@@ -183,7 +185,7 @@ router.post('/applications/:id/decide', (req, res) => {
 });
 
 router.get('/audit', (req, res) => {
-  res.render('admin/audit', { title: 'Audit log', entries: q.audit.all() });
+  res.render('admin/audit', { title: 'Audit log', entries: q.audit.all(), chain: auditChain.verify() });
 });
 
 module.exports = router;

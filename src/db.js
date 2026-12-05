@@ -104,6 +104,7 @@ for (const [name, def] of Object.entries(USER_COLUMNS)) {
 }
 
 function transaction(fn) {
+  if (db.isTransaction) return fn(); // already inside one: join it
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();

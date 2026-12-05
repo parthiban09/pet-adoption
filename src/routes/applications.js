@@ -2,6 +2,7 @@
 const express = require('express');
 const { db } = require('../db');
 const { httpError, requireAuth, flash, audit, parseId } = require('../security');
+const { openApplication } = require('../pii');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -17,7 +18,7 @@ const q = {
 };
 
 router.get('/', (req, res) => {
-  res.render('applications/index', { title: 'My applications', apps: q.mine.all(req.user.id) });
+  res.render('applications/index', { title: 'My applications', apps: q.mine.all(req.user.id).map(openApplication) });
 });
 
 router.post('/:id/withdraw', (req, res) => {
