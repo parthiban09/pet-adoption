@@ -1,5 +1,7 @@
 # Paws & Homes — secure pet adoption app
 
+Author: Parthiban Rathna Prakash
+
 Node 22.13+ · Express 5 · SQLite (`node:sqlite`) · EJS server-rendered pages.
 
 ```bash
